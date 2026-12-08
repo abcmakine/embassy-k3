@@ -91,6 +91,14 @@ fn main() {
     .iter()
     .map(|s| s.to_string())
     .collect();
+    // DMTimers, minus the one the time driver owns.
+    let time_driver: Vec<usize> = (0..8)
+        .filter(|i| env::var(format!("CARGO_FEATURE_TIME_DRIVER_TIMER{i}")).is_ok())
+        .collect();
+    if time_driver.len() > 1 {
+        panic!("embassy-k3: enable at most one `time-driver-timerN` feature");
+    }
+    names.extend((0..8).filter(|i| !time_driver.contains(i)).map(|i| format!("TIMER{i}")));
     // Line counts from the J722S device tree (`ti,ngpio`).
     for (port, n) in [("GPIO0", 87), ("GPIO1", 73), ("MCU_GPIO0", 24)] {
         names.extend((0..n).map(|i| format!("{port}_{i}")));

@@ -120,6 +120,11 @@ impl DmTimer {
         self.read(TCRR)
     }
 
+    /// Whether an overflow is pending (raw status, regardless of enable).
+    pub fn overflow_pending(&self) -> bool {
+        self.read(IRQ_STATUS_RAW) & IRQ_OVF != 0
+    }
+
     /// Clear the overflow status; returns whether it was set.
     pub fn clear_overflow(&self) -> bool {
         let set = self.read(IRQ_STATUS_RAW) & IRQ_OVF != 0;

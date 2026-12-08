@@ -2,9 +2,10 @@
 """Talk to the rpmsg_echo firmware from Linux.
 
 Creates an rpmsg endpoint through /dev/rpmsg_ctrlN (RPMSG_CREATE_EPT_IOCTL),
-sends messages to the R5F (remote address 14) and measures the round trip.
+sends messages to the R5F (remote address 14 by default) and measures the
+round trip. Replies may carry an "echo: " prefix.
 
-    python3 rpmsg_test.py [count]
+    python3 rpmsg_test.py [count] [remote-addr]
 """
 import fcntl
 import glob
@@ -30,11 +31,12 @@ def find_ctrl():
 
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
+    remote = int(sys.argv[2]) if len(sys.argv) > 2 else REMOTE_ADDR
     ctrl = find_ctrl()
     if not ctrl:
         sys.exit("no /dev/rpmsg_ctrl* (is rpmsg_ctrl loaded and the firmware running?)")
     before = set(glob.glob("/dev/rpmsg[0-9]*"))
-    info = struct.pack("32sII", b"embassy-k3-test", 0xFFFFFFFF, REMOTE_ADDR)
+    info = struct.pack("32sII", b"embassy-k3-test", 0xFFFFFFFF, remote)
     with open(ctrl, "rb+", buffering=0) as c:
         fcntl.ioctl(c, RPMSG_CREATE_EPT_IOCTL, info)
     for _ in range(50):
@@ -45,7 +47,7 @@ def main():
     else:
         sys.exit("endpoint device did not appear")
     dev = sorted(new)[0]
-    print(f"ctrl {ctrl} -> endpoint {dev}")
+    print(f"ctrl {ctrl} -> endpoint {dev} (remote {remote})")
 
     # udev sets the group / mode of the new node a moment after it appears.
     for _ in range(100):
@@ -63,7 +65,8 @@ def main():
             os.write(fd, payload)
             r = os.read(fd, 512)
             rtts.append(time.perf_counter() - t0)
-            if r[6:10] != payload[:4]:
+            off = 6 if r.startswith(b"echo: ") else 0
+            if r[off:off + 4] != payload[:4]:
                 print(f"mismatch at {i}: {r[:16]!r}")
                 break
         rtts.sort()

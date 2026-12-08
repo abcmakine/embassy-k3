@@ -27,15 +27,38 @@ embassy_time_driver::time_driver_impl!(static DRIVER: K3TimeDriver = K3TimeDrive
     queue: Mutex::new(RefCell::new(Queue::new())),
 });
 
-pub(crate) fn init(instance: Instance) {
+#[cfg(feature = "time-driver-timer0")]
+const INSTANCE: Instance = Instance::Timer0;
+#[cfg(feature = "time-driver-timer1")]
+const INSTANCE: Instance = Instance::Timer1;
+#[cfg(feature = "time-driver-timer2")]
+const INSTANCE: Instance = Instance::Timer2;
+#[cfg(feature = "time-driver-timer3")]
+const INSTANCE: Instance = Instance::Timer3;
+#[cfg(feature = "time-driver-timer4")]
+const INSTANCE: Instance = Instance::Timer4;
+#[cfg(feature = "time-driver-timer5")]
+const INSTANCE: Instance = Instance::Timer5;
+#[cfg(feature = "time-driver-timer6")]
+const INSTANCE: Instance = Instance::Timer6;
+#[cfg(feature = "time-driver-timer7")]
+const INSTANCE: Instance = Instance::Timer7;
+
+/// VIM priority of the alarm interrupt. Priority 0 is left to the
+/// application's hard real-time interrupts (e.g. a control loop
+/// [`PeriodicTimer`](crate::timer::PeriodicTimer)); the alarm may be delayed
+/// by them, never the other way round.
+const IRQ_PRIORITY: u8 = 1;
+
+pub(crate) fn init() {
+    let instance = INSTANCE;
     if let Err(e) = crate::tisci::power_on(crate::tisci::dev::TIMER[instance as usize]) {
         panic!("time driver: cannot power DMTimer{}: {:?}", instance as u8, e);
     }
     let timer = DmTimer::new(instance);
     timer.stop();
     critical_section::with(|cs| DRIVER.timer.borrow(cs).set(Some(timer)));
-    // Highest IRQ priority, so timers expire on time even under load.
-    vim::register(timer.irq(), vim::Trigger::Level, 0, on_interrupt);
+    vim::register(timer.irq(), vim::Trigger::Level, IRQ_PRIORITY, on_interrupt);
 }
 
 fn on_interrupt() {

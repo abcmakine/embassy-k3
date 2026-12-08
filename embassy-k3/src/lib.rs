@@ -40,6 +40,7 @@ pub mod remoteproc;
 pub mod rpmsg;
 pub mod rsc_table;
 pub mod spi;
+pub mod timer;
 pub mod tisci;
 pub mod trace;
 pub mod uart;
@@ -48,33 +49,19 @@ pub mod vim;
 #[cfg(feature = "rt")]
 mod rt;
 
-#[cfg(feature = "time-driver")]
+#[cfg(feature = "_time-driver")]
 mod time_driver;
 
 #[cfg(feature = "panic-trace")]
 mod panic;
 
 /// HAL configuration.
+///
+/// The `embassy-time` alarm timer is selected with a `time-driver-timerN`
+/// cargo feature (default: TIMER2).
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug)]
-pub struct Config {
-    /// DMTimer instance used as the `embassy-time` alarm.
-    ///
-    /// The HAL powers it through TISCI. Linux must not use it.
-    #[cfg(feature = "time-driver")]
-    pub time_driver_timer: dmtimer::Instance,
-}
-
-// Not derivable with the `time-driver` feature on.
-#[allow(clippy::derivable_impls)]
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            #[cfg(feature = "time-driver")]
-            time_driver_timer: dmtimer::Instance::Timer2,
-        }
-    }
-}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Config {}
 
 /// Initialise the HAL: trace buffer, interrupt controller, remoteproc
 /// handshake and time driver, then unmask IRQs on the CPU.
@@ -86,9 +73,8 @@ pub fn init(config: Config) -> Peripherals {
     vim::init();
     remoteproc::init_irq();
 
-    #[cfg(feature = "time-driver")]
-    time_driver::init(config.time_driver_timer);
-    #[cfg(not(feature = "time-driver"))]
+    #[cfg(feature = "_time-driver")]
+    time_driver::init();
     let _ = config;
 
     // SAFETY: every interrupt source is disabled in the VIM unless a driver enabled it.

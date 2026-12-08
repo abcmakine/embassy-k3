@@ -33,6 +33,13 @@ pub fn now() -> u64 {
     }
 }
 
+/// Current time in microseconds since the counter started (monotonic, never
+/// wraps in practice: 2^64 µs ≈ 585 000 years).
+#[inline]
+pub fn now_us() -> u64 {
+    now() / (crate::chip::GTC_HZ / 1_000_000)
+}
+
 /// Whether the counter is running (CNTCR.EN).
 pub fn is_enabled() -> bool {
     // SAFETY: see `now`.

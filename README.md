@@ -16,15 +16,17 @@ Linux on the A53 cores as the flight computer.
 | Linux stop/start handshake over the mailbox | `remoteproc`, `mailbox` | tested |
 | Handshake served from FIQ (works even if the app hangs with IRQs off) | `remoteproc`, `vim` | tested (`hang_test`) |
 | VIM interrupt controller, nested IRQs by priority | `vim` | tested |
-| `embassy-time` driver: GTC 200 MHz time base, DMTimer alarm | `time_driver` | tested |
+| `embassy-time` driver: GTC 200 MHz time base, DMTimer alarm (`time-driver-timerN` feature) | `time_driver` | tested |
+| Periodic timer interrupt for hard real-time loops, overrun counter | `timer` | tested: 1 kHz, start jitter <= 10 ns, SPI read in the ISR 40 us |
+| Monotonic µs clock (GTC) | `gtc::now_us` | tested |
 | Thread executor + priority interrupt executors | `executor` | tested: 1 kHz loop late <= 14 us next to a 5 ms CPU hog |
 | TISCI client (device power, clocks) | `tisci` | tested |
-| McSPI master, `embedded-hal` 1.0 `SpiDevice` | `spi` | tested up to 12.5 MHz, shared bus |
-| UART: blocking TX, interrupt-driven async RX | `uart` | tested (internal loopback, 115200 to 3 Mbaud) |
+| McSPI master, blocking and async (FIFO + interrupt), `embedded-hal(-async)` 1.0 `SpiDevice` | `spi` | tested up to 12.5 MHz, shared bus |
+| UART: async TX/RX (interrupts), `embedded-io` 0.7 | `uart` | tested (internal loopback, 115200 to 3 Mbaud) |
 | EPWM (motor / servo outputs) | `pwm` | tested (pulse width within 10 us, read back through GPIO) |
 | Pin muxing, GPIO | `pinmux`, `gpio` | tested |
-| RPMsg (virtio) to Linux, name service | `rpmsg` | tested: echo round trip median 45 us, p99 63 us (2000 messages) |
-| I2C, MCAN, ECAP, DMA, DShot | | todo |
+| RPMsg (virtio) to Linux, name service, multi-endpoint router with `embedded-io-async` endpoints | `rpmsg` | tested: echo round trip median 45 us, p99 < 70 us (2000 messages, 2 endpoints) |
+| Watchdog, I2C, MCAN, ECAP, DMA, DShot, MCU R5F core | | todo |
 
 Board support (`boards/gemstone-o1`):
 
@@ -69,8 +71,10 @@ high.spawn(control_loop().unwrap());               // preempts the thread execut
 EXECUTOR.init(Executor::new()).run(|s| s.spawn(telemetry().unwrap()));
 ```
 
-VIM priorities: 0 = highest. The time driver alarm uses priority 0, UART RX 4,
-the RPMsg wake-up 6. The remoteproc mailbox is an FIQ.
+VIM priorities: 0 = highest, reserved for the application's hard real-time
+interrupt (e.g. a `timer::PeriodicTimer` control loop). The time driver alarm
+uses 1, UART 4, the RPMsg wake-up 6, McSPI 8 (defaults, configurable per
+driver). The remoteproc mailbox is an FIQ and preempts everything for a few µs.
 
 ## Build
 
@@ -117,7 +121,8 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `uart_loopback` | UART3 internal loopback at up to 3 Mbaud |
 | `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, measured through GPIO |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
-| `rpmsg_echo` | RPMsg echo; Linux side: `tools/rpmsg_test.py` |
+| `rpmsg_echo` | two RPMsg endpoints (message and `embedded-io` APIs); Linux side: `tools/rpmsg_test.py [count] [14\|15]` |
+| `control_loop` | 1 kHz `PeriodicTimer` at priority 0 reading the IMU from the ISR; jitter, run time, overruns |
 | `hang_test` | app hangs with IRQs off; Linux must still stop the core |
 
 ## Pitfalls

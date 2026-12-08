@@ -8,13 +8,23 @@ keywords = ["embassy", "embedded", "no-std", "ti", "cortex-r5"]
 categories = ["embedded", "no-std", "hardware-support"]
 
 [features]
-default = ["rt", "memory-x", "time-driver", "executor"]
+default = ["rt", "memory-x", "time-driver-timer2", "executor"]
 ## Start-up code (`_start`, MPU setup, IRQ dispatch) on top of `aarch32-rt`.
 rt = ["dep:aarch32-rt"]
 ## Emit a `memory.x` matching the remoteproc carve-out of the selected core.
 memory-x = []
-## Provide the `embassy-time` driver (GTC counter + DMTimer alarm).
-time-driver = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
+## Provide the `embassy-time` driver (GTC counter + DMTimer alarm) on the
+## selected DMTimer, which is then not available as a peripheral singleton.
+## Enable at most one.
+time-driver-timer0 = ["_time-driver"]
+time-driver-timer1 = ["_time-driver"]
+time-driver-timer2 = ["_time-driver"]
+time-driver-timer3 = ["_time-driver"]
+time-driver-timer4 = ["_time-driver"]
+time-driver-timer5 = ["_time-driver"]
+time-driver-timer6 = ["_time-driver"]
+time-driver-timer7 = ["_time-driver"]
+_time-driver = ["dep:embassy-time-driver", "dep:embassy-time-queue-utils"]
 
 ## Thread and interrupt executors (provides `__pender`; use embassy-executor without a platform feature).
 executor = ["dep:embassy-executor"]
@@ -36,9 +46,9 @@ embedded-hal = "1.0"
 embedded-hal-async = "1.0"
 embassy-hal-internal = "0.5"
 defmt = { version = "1.0", optional = true }
-embedded-io = "0.6"
-embedded-io-async = "0.6"
-embassy-sync = "0.7"
+embedded-io = "0.7"
+embedded-io-async = "0.7"
+embassy-sync = "0.9"
 embassy-time = "0.5"
 embassy-executor = { version = "0.10", optional = true }
 embassy-time-driver = { version = "0.2", features = ["tick-hz-200_000_000"], optional = true }

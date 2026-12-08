@@ -20,7 +20,7 @@ cargo build --release --workspace --bins
 step "clippy"
 cargo clippy --workspace --bins --release -- -D warnings
 cargo clippy -p embassy-k3 --no-default-features --features am67a-main-r5f -- -D warnings
-cargo clippy -p embassy-k3 --no-default-features --features am67a-main-r5f,time-driver -- -D warnings
+cargo clippy -p embassy-k3 --no-default-features --features am67a-main-r5f,time-driver-timer2 -- -D warnings
 
 step "docs"
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p embassy-k3 -p gemstone-o1

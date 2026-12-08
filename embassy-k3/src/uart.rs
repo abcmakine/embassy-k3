@@ -74,15 +74,33 @@ impl Default for Config {
 /// UART errors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// TISCI could not power the UART.
     Power(tisci::Error),
+    /// The transmitter did not drain in time.
     Timeout,
     /// No divisor reaches the requested baud rate within 3 %.
     BadBaudrate,
 }
 
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Error::Power(e) => write!(f, "UART power-on failed: {e:?}"),
+            Error::Timeout => f.write_str("UART timeout"),
+            Error::BadBaudrate => f.write_str("baud rate not reachable within 3 %"),
+        }
+    }
+}
+
+impl core::error::Error for Error {}
+
 impl embedded_io::Error for Error {
     fn kind(&self) -> embedded_io::ErrorKind {
-        embedded_io::ErrorKind::Other
+        match self {
+            Error::Timeout => embedded_io::ErrorKind::TimedOut,
+            Error::BadBaudrate => embedded_io::ErrorKind::InvalidInput,
+            Error::Power(_) => embedded_io::ErrorKind::Other,
+        }
     }
 }
 
