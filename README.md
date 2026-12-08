@@ -23,7 +23,7 @@ Linux on the A53 cores as the flight computer.
 | TISCI client (device power, clocks) | `tisci` | tested |
 | McSPI master, blocking and async (FIFO + interrupt), `embedded-hal(-async)` 1.0 `SpiDevice` | `spi` | tested up to 12.5 MHz, shared bus |
 | UART: async TX/RX (interrupts), `embedded-io` 0.7 | `uart` | tested (internal loopback, 115200 to 3 Mbaud) |
-| EPWM (motor / servo outputs) | `pwm` | tested (pulse width within 10 us, read back through GPIO) |
+| EPWM (motor / servo outputs), lock-free emergency trip (FIQ-safe) | `pwm` | tested (pulse width within 10 us, trip forces outputs low; read back through GPIO) |
 | Pin muxing, GPIO | `pinmux`, `gpio` | tested |
 | RPMsg (virtio) to Linux, name service, multi-endpoint router with `embedded-io-async` endpoints | `rpmsg` | tested: echo round trip median 45 us, p99 < 70 us (2000 messages, 2 endpoints) |
 | Watchdog (RTI8, windowed), fail-safe callback as FIQ | `watchdog` | tested: expiry, hang with IRQs off, restart |

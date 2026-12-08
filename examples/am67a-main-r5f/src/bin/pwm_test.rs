@@ -54,6 +54,39 @@ fn main() -> ! {
             pwm1.counter()
         );
     }
+    // Emergency stop through a trip handle (what a fail-safe FIQ would do).
+    pwm0.set_pulse_us(Channel::A, 1500);
+    pwm1.set_pulse_us(Channel::A, 1500);
+    pwm1.set_pulse_us(Channel::B, 1500);
+    let trips = [pwm0.trip_handle(), pwm1.trip_handle()];
+    for t in &trips {
+        t.trip();
+    }
+    let t = embassy_k3::gtc::now() + 200 * 10_000;
+    while embassy_k3::gtc::now() < t {}
+    let m = pads.each_ref().map(measure);
+    println!(
+        "tripped: high {:.3}/{:.3}/{:.3} (expect 0), flags {}/{}",
+        m[0],
+        m[1],
+        m[2],
+        pwm0.is_tripped(),
+        pwm1.is_tripped()
+    );
+    pwm0.clear_trip();
+    pwm1.clear_trip();
+    let t = embassy_k3::gtc::now() + 200 * 10_000;
+    while embassy_k3::gtc::now() < t {}
+    let m = pads.each_ref().map(measure);
+    println!(
+        "cleared: {:.0}/{:.0}/{:.0} us (expect 1500), flags {}/{}",
+        m[0] * 2500.0,
+        m[1] * 2500.0,
+        m[2] * 2500.0,
+        pwm0.is_tripped(),
+        pwm1.is_tripped()
+    );
+
     // Leave outputs low.
     pwm0.set_duty_counts(Channel::A, 0);
     pwm1.set_duty_counts(Channel::A, 0);
