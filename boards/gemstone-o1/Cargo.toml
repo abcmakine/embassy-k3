@@ -1,0 +1,10 @@
+[package]
+name = "gemstone-o1"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Board support for the T3 Gemstone O1 (AM67A) MAIN R5F: on-board sensors and wiring"
+
+[dependencies]
+embassy-k3 = { path = "../../embassy-k3", features = ["am67a-main-r5f"] }
+embedded-hal = "1.0"

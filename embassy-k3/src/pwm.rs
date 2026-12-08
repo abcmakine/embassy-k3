@@ -1,0 +1,166 @@
+//! EPWM (enhanced PWM) driver: two outputs (A, B) per module sharing one period.
+//!
+//! Time base in up-count mode: the output goes high at counter zero and low
+//! at the compare match, so the duty cycle is `CMPx / (TBPRD + 1)`. Compare
+//! values are shadowed and load at counter zero, so updates never glitch.
+//!
+//! Register offsets: TI MCU+ SDK `source/drivers/epwm/v0/hw_pwmss_epwm.h`.
+//! The time-base clock of each module is gated in
+//! `CTRLMMR_EPWM_TB_CLKEN` (MAIN CTRL_MMR 0x0010_4130).
+
+use core::ptr::{read_volatile, write_volatile};
+
+use crate::{pinmux, tisci};
+
+const TBCTL: usize = 0x00;
+const TBCNT: usize = 0x08;
+const TBPRD: usize = 0x0A;
+const CMPCTL: usize = 0x0E;
+const CMPA: usize = 0x12;
+const CMPB: usize = 0x14;
+const AQCTLA: usize = 0x16;
+const AQCTLB: usize = 0x18;
+const AQCSFRC: usize = 0x1C;
+const DBCTL: usize = 0x1E;
+const TZCTL: usize = 0x28;
+const ETSEL: usize = 0x32;
+const PCCTL: usize = 0x3C;
+
+const CTRL_MMR: usize = 0x0010_0000;
+const EPWM_TB_CLKEN: usize = 0x4130;
+
+/// An EPWM module. EPWM2 drives the board fan under Linux on the Gemstone O1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Instance {
+    Epwm0 = 0,
+    Epwm1,
+    Epwm2,
+}
+
+impl Instance {
+    const fn base(self) -> usize {
+        0x2300_0000 + 0x1_0000 * self as usize
+    }
+}
+
+/// Output channel of a module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    A,
+    B,
+}
+
+/// PWM errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    Power(tisci::Error),
+    /// Frequency outside what the time base can produce.
+    BadFrequency,
+}
+
+/// An EPWM module running in up-count mode.
+pub struct Pwm {
+    base: usize,
+    tbclk: u32,
+    period: u16,
+}
+
+impl Pwm {
+    /// Power the module, enable its time-base clock and start it at `freq_hz`
+    /// with both outputs low (duty 0).
+    pub fn new(instance: Instance, freq_hz: u32) -> Result<Self, Error> {
+        let dev = tisci::dev::EPWM[instance as usize];
+        tisci::power_on(dev).map_err(Error::Power)?;
+        let fclk = tisci::get_clock_freq(dev, 0).ok().filter(|&f| f != 0).unwrap_or(250_000_000) as u32;
+
+        // Smallest prescaler (best resolution) whose period fits in 16 bits.
+        const HSP: [u32; 8] = [1, 2, 4, 6, 8, 10, 12, 14];
+        let mut best = None;
+        for clkdiv in 0..8u32 {
+            for (hsp_code, hsp) in HSP.iter().enumerate() {
+                let div = (1 << clkdiv) * hsp;
+                let counts = (fclk / div + freq_hz / 2) / freq_hz.max(1);
+                if (2..=65536).contains(&counts) && best.map_or(true, |(d, _, _, _)| div < d) {
+                    best = Some((div, clkdiv, hsp_code as u32, counts));
+                }
+            }
+        }
+        let (div, clkdiv, hsp_code, counts) = best.ok_or(Error::BadFrequency)?;
+
+        // Enable this module's time-base clock (shared register: read-modify-write).
+        pinmux::unlock_partition1(CTRL_MMR);
+        critical_section::with(|_| {
+            let r = (CTRL_MMR + EPWM_TB_CLKEN) as *mut u32;
+            // SAFETY: CTRL_MMR register, unlocked above.
+            unsafe { write_volatile(r, read_volatile(r) | (1 << instance as u32)) };
+        });
+
+        let pwm = Self { base: instance.base(), tbclk: fclk / div, period: (counts - 1) as u16 };
+        pwm.w(TBCTL, 3); // freeze while configuring
+        pwm.w(TBCNT, 0);
+        pwm.w(TBPRD, pwm.period);
+        pwm.w(CMPCTL, 0); // shadowed compares, load at zero
+        pwm.w(CMPA, 0);
+        pwm.w(CMPB, 0);
+        pwm.w(AQCTLA, 0x0012); // ZRO: set, CAU: clear
+        pwm.w(AQCTLB, 0x0102); // ZRO: set, CBU: clear
+        pwm.w(AQCSFRC, 0);
+        pwm.w(DBCTL, 0);
+        pwm.w(PCCTL, 0);
+        pwm.w(ETSEL, 0);
+        pwm.w(TZCTL, 0x000A); // trip zone: force low (only if a trip is configured)
+        // Up-count, shadowed period, sync-out disabled, free run in debug.
+        let tbctl = (3 << 14) | (clkdiv as u16) << 10 | (hsp_code as u16) << 7 | (3 << 4);
+        pwm.w(TBCTL, tbctl);
+        Ok(pwm)
+    }
+
+    #[inline(always)]
+    fn w(&self, off: usize, v: u16) {
+        // SAFETY: EPWM MMIO (16-bit registers).
+        unsafe { write_volatile((self.base + off) as *mut u16, v) }
+    }
+
+    #[inline(always)]
+    fn r(&self, off: usize) -> u16 {
+        // SAFETY: EPWM MMIO (16-bit registers).
+        unsafe { read_volatile((self.base + off) as *const u16) }
+    }
+
+    /// Time-base clock in Hz (compare resolution = 1 / tbclk).
+    pub fn tbclk(&self) -> u32 {
+        self.tbclk
+    }
+
+    /// Period in time-base counts.
+    pub fn period_counts(&self) -> u32 {
+        self.period as u32 + 1
+    }
+
+    /// Current counter, for diagnostics.
+    pub fn counter(&self) -> u16 {
+        self.r(TBCNT)
+    }
+
+    /// Set the duty cycle in time-base counts (0 = always low, >= period = always high).
+    pub fn set_duty_counts(&mut self, ch: Channel, counts: u32) {
+        let c = counts.min(self.period as u32 + 1) as u16;
+        match ch {
+            Channel::A => self.w(CMPA, c),
+            Channel::B => self.w(CMPB, c),
+        }
+    }
+
+    /// Set the duty cycle as a fraction 0.0..=1.0.
+    pub fn set_duty(&mut self, ch: Channel, duty: f32) {
+        let d = duty.clamp(0.0, 1.0);
+        self.set_duty_counts(ch, (d * self.period_counts() as f32 + 0.5) as u32);
+    }
+
+    /// Set the high time in microseconds (servo / ESC pulses, e.g. 1000..2000 us).
+    pub fn set_pulse_us(&mut self, ch: Channel, us: u32) {
+        let counts = (self.tbclk as u64 * us as u64 / 1_000_000) as u32;
+        self.set_duty_counts(ch, counts);
+    }
+}
