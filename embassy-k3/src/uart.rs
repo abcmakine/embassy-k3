@@ -1,4 +1,4 @@
-//! UART driver (TI 16C750-compatible UART), 8N1.
+//! UART driver (TI 16C750-compatible UART), 8 data bits, configurable parity and stop bits.
 //!
 //! - RX: interrupt-driven into a ring buffer, read asynchronously
 //!   (`embedded_io_async::Read`), so GPS / RC receivers never lose bytes while
