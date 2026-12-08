@@ -32,6 +32,7 @@ run spi_probe 4
 run priority 5
 run uart_loopback 3
 run pwm_test 4
+run dshot_test 6
 run sensors 6
 run control_loop 8
 run watchdog_test 3

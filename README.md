@@ -29,7 +29,8 @@ Linux on the A53 cores as the flight computer.
 | Watchdog (RTI8, windowed), fail-safe callback as FIQ | `watchdog` | tested: expiry, hang with IRQs off, restart |
 | I2C master, blocking, `embedded-hal` 1.0 `I2c` (merged ops, repeated start) | `i2c` | tested: HDC2010 on I2C0 at 100 / 400 kHz, NACK recovery |
 | Unique device ID (eFuse MAC), JTAG ID; no RNG (the TRNG belongs to the secure world) | `uid` | tested: matches the Linux Ethernet address |
-| Async I2C, MCAN, ECAP, DMA, DShot, MCU R5F core | | todo |
+| DShot150/300/600 on both outputs of an EPWM module (FIQ per bit, no DMA) | `pwm::Dshot` | tested (3000 random frames per speed read back bit-exact through GPIO; trip forces low) |
+| Async I2C, MCAN, ECAP (bidirectional DShot), DMA, MCU R5F core | | todo |
 
 Board support (`boards/gemstone-o1`):
 
@@ -77,7 +78,9 @@ EXECUTOR.init(Executor::new()).run(|s| s.spawn(telemetry().unwrap()));
 VIM priorities: 0 = highest, reserved for the application's hard real-time
 interrupt (e.g. a `timer::PeriodicTimer` control loop). The time driver alarm
 uses 1, UART 4, the RPMsg wake-up 6, McSPI 8 (defaults, configurable per
-driver). The remoteproc mailbox is an FIQ and preempts everything for a few µs.
+driver). FIQs preempt every IRQ: the remoteproc mailbox (FIQ priority 0, a
+few µs), the watchdog fail-safe (1) and the DShot bit handler (2, a fraction
+of a µs per bit).
 
 ## Build
 
@@ -123,6 +126,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `priority` | 1 kHz loop in a high-priority executor next to a CPU hog |
 | `uart_loopback` | UART3 internal loopback at up to 3 Mbaud |
 | `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, emergency trip, OneShot125 at 2 kHz; measured through GPIO |
+| `dshot_test` | DShot300/600 frames on header pins 29/31/33, decoded back through GPIO; busy drop, trip, FIQ load |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
 | `rpmsg_echo` | two RPMsg endpoints (message and `embedded-io` APIs); Linux side: `tools/rpmsg_test.py [count] [14\|15]` |
 | `i2c_probe` | I2C0: HDC2010 IDs, measurement, NACKs (Linux loses the HDC2010 until reboot) |
