@@ -9,6 +9,10 @@
 //! Pin muxing is left to the device tree / [`crate::pinmux`].
 //!
 //! Register offsets: TI MCU+ SDK `source/drivers/uart/v0/hw_uart.h`.
+//!
+//! There is no RX/TX signal inversion in UART mode (only for IrDA,
+//! `MDR2.IRRXINVERT`): inverted protocols such as SBUS need an external
+//! inverter.
 
 use core::future::poll_fn;
 use core::marker::PhantomData;
@@ -38,6 +42,7 @@ const SYSS: usize = 0x58;
 
 const LSR_RX_FIFO_E: u32 = 1 << 0; // data ready
 const LSR_RX_OE: u32 = 1 << 1;
+const LSR_RX_PE: u32 = 1 << 2;
 const LSR_RX_FE: u32 = 1 << 3;
 const LSR_TX_FIFO_E: u32 = 1 << 5;
 const LSR_TX_SR_E: u32 = 1 << 6;
@@ -55,6 +60,10 @@ const RX_BUF: usize = 512;
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub baudrate: u32,
+    /// Parity bit (e.g. [`Parity::Even`] for SBUS).
+    pub parity: Parity,
+    /// Stop bits (e.g. [`StopBits::Two`] for SBUS).
+    pub stop_bits: StopBits,
     /// Internal loopback (TX connected to RX inside the UART), for self-tests.
     pub loopback: bool,
     /// VIM priority of the UART interrupt (0 = highest).
@@ -65,10 +74,27 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             baudrate: 115_200,
+            parity: Parity::None,
+            stop_bits: StopBits::One,
             loopback: false,
             irq_priority: 4,
         }
     }
+}
+
+/// Parity bit (8 data bits are always used).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parity {
+    None,
+    Even,
+    Odd,
+}
+
+/// Number of stop bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopBits {
+    One,
+    Two,
 }
 
 /// UART errors.
@@ -110,6 +136,7 @@ struct State {
     tail: AtomicU16, // written by the reader
     overruns: AtomicU32,
     framing: AtomicU32,
+    parity: AtomicU32,
     rx_waker: AtomicWaker,
     tx_waker: AtomicWaker,
 }
@@ -122,6 +149,7 @@ impl State {
             tail: AtomicU16::new(0),
             overruns: AtomicU32::new(0),
             framing: AtomicU32::new(0),
+            parity: AtomicU32::new(0),
             rx_waker: AtomicWaker::new(),
             tx_waker: AtomicWaker::new(),
         }
@@ -231,6 +259,9 @@ fn handle_irq(info: &Info) {
         if lsr & LSR_RX_OE != 0 {
             st.overruns.fetch_add(1, Ordering::Relaxed);
         }
+        if lsr & LSR_RX_PE != 0 {
+            st.parity.fetch_add(1, Ordering::Relaxed);
+        }
         if lsr & LSR_RX_FE != 0 {
             st.framing.fetch_add(1, Ordering::Relaxed);
         }
@@ -294,7 +325,14 @@ impl<'d> Uart<'d> {
         wr(base, LCR, 0x80); // configuration mode A (DLAB)
         wr(base, DLL, div & 0xFF);
         wr(base, DLH, (div >> 8) & 0x3F);
-        wr(base, LCR, 0x03); // operational, 8N1
+        // Operational mode: 8 data bits, parity, stop bits.
+        let parity = match config.parity {
+            Parity::None => 0,
+            Parity::Odd => 1 << 3,
+            Parity::Even => (1 << 3) | (1 << 4),
+        };
+        let stop = if config.stop_bits == StopBits::Two { 1 << 2 } else { 0 };
+        wr(base, LCR, 0x03 | parity | stop);
         wr(base, FCR, 0x07); // FIFO enable, clear RX and TX FIFOs, RX trigger 8
         wr(base, SCR, 0);
         wr(base, MCR, if config.loopback { 1 << 4 } else { 0 });
@@ -386,6 +424,11 @@ impl<'d> Uart<'d> {
     /// Framing errors seen (wrong baud rate, noise).
     pub fn framing_errors(&self) -> u32 {
         self.info.state.framing.load(Ordering::Relaxed)
+    }
+
+    /// Bytes received with a wrong parity bit (counted, still delivered).
+    pub fn parity_errors(&self) -> u32 {
+        self.info.state.parity.load(Ordering::Relaxed)
     }
 }
 
