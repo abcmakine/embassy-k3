@@ -191,21 +191,7 @@ fn handle_irq(info: &Info) {
     }
 }
 
-mod sealed {
-    pub trait SealedMode {}
-}
-
-/// Driver mode: [`Blocking`] or [`Async`].
-pub trait Mode: sealed::SealedMode {}
-
-/// Blocking driver (busy-waits on the controller).
-pub struct Blocking;
-/// Async driver (FIFO + interrupt); can also do blocking transfers.
-pub struct Async;
-impl sealed::SealedMode for Blocking {}
-impl sealed::SealedMode for Async {}
-impl Mode for Blocking {}
-impl Mode for Async {}
+pub use crate::mode::{Async, Blocking, Mode};
 
 /// McSPI controller in master mode.
 pub struct Spi<'d, M: Mode> {

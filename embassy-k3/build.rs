@@ -87,6 +87,12 @@ fn main() {
         "EPWM0",
         "EPWM1",
         "EPWM2",
+        "I2C0",
+        "I2C1",
+        "I2C2",
+        "I2C3",
+        "I2C4",
+        "MCU_I2C0",
         // This core's watchdog (RTI8 for the MAIN R5F).
         "WDT",
     ]

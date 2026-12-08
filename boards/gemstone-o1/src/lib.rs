@@ -50,6 +50,11 @@ pub fn configure_sensor_pins() {
     }
 }
 
+/// I2C on the 40-pin header (pins 3 / 5): MCU_I2C0 (`p.MCU_I2C0`), e.g. for
+/// an external compass. Linux binds it too (vendor overlay `i2c1-400000`);
+/// reserve it for the R5F before use.
+pub type HeaderI2c = embassy_k3::peripherals::MCU_I2C0;
+
 /// Chip select of the LPS22DF barometer.
 pub const BARO_CS: u8 = 1;
 /// SPI settings of the LPS22DF barometer.
