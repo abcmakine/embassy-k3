@@ -104,9 +104,11 @@ async fn main_task(_spawner: Spawner) {
         .await;
     println!(
         "40-byte read: {r:?}, match={} (first bytes {:02x?})",
-        async_regs == blocking_regs,
+        // INT_STATUS* (0x19..=0x1C) clear on read.
+        (0..40).all(|i| (0x19..=0x1C).contains(&i) || async_regs[i] == blocking_regs[i]),
         &async_regs[..4]
     );
+
     let mut b = [0u8; 14];
     let t0 = Instant::now();
     for _ in 0..100 {

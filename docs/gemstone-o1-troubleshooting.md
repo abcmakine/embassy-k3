@@ -244,6 +244,19 @@ the vendor overlays that claim the same controllers (backup in
 `/boot/uEnv.txt.pre-r5f`). Linux then no longer muxes the sensor pads, so
 the R5F calls `gemstone_o1::configure_sensor_pins()`.
 
+Install (password prompt needs a terminal, hence `-t`):
+
+```sh
+scp tools/install-r5f-overlay.sh boards/gemstone-o1/overlay/gemstone-o1-r5f.dtbo gemstone:/tmp/
+ssh -t gemstone "sudo sh /tmp/install-r5f-overlay.sh /tmp/gemstone-o1-r5f.dtbo && sudo reboot"
+```
+
+After the reboot `/proc/device-tree/chosen/overlays/gemstone-o1-r5f.kernel`
+exists, `4b00000.spi` is gone from `/proc/interrupts` and `/dev/spidev*` no
+longer exists; fan (EPWM2), I2C and Bluetooth are unaffected. With it, async
+SPI passed every test, and the blocking ICM-20948 reads at 1 MHz that
+occasionally failed (79/100) became 100/100 as well.
+
 Check which interrupts Linux handles: `grep -E "spi|serial|pwm" /proc/interrupts`.
 
 ## 11. UART loopback test loses bytes (UART6 is the Bluetooth UART)
