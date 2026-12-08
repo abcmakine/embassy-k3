@@ -88,7 +88,6 @@ fn main() -> ! {
     );
 
     // OneShot125: 125..250 us pulses at 2 kHz (one per 500 us period).
-    drop(pwm0);
     let mut os = match Pwm::new(p.EPWM0.reborrow(), 2000) {
         Ok(p) => p,
         Err(e) => panic!("EPWM0 @2 kHz: {e:?}"),
