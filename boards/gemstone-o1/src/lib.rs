@@ -8,33 +8,68 @@
 //! | 1 | ST LPS22DF barometer (`pressure@1`) | 8 MHz |
 //! | 3 | TDK ICM-20948 9-axis IMU (`imu@3`) | 7 MHz |
 //!
-//! Data lines: D0 = MOSI, D1 = MISO (`ti,pindir-d0-out-d1-in`). Pin muxing is
-//! done by Linux from the device tree, so Linux must not open the spidev nodes
-//! while the R5F owns the bus.
+//! Data lines: D0 = MOSI, D1 = MISO (`ti,pindir-d0-out-d1-in`).
+//!
+//! The R5F must own MCU_MCSPI0 exclusively: Linux's `omap2_mcspi` driver
+//! shares the controller's interrupt and clears `IRQENABLE` from its handler,
+//! which loses the R5F's end-of-transfer interrupts. Install the
+//! `gemstone-o1-r5f` device tree overlay (`tools/install-r5f-overlay.sh`) so
+//! Linux leaves the controller alone, and call [`configure_sensor_pins`]
+//! since Linux then no longer muxes the pads.
 #![no_std]
 
 pub mod icm20948;
 pub mod lps22df;
 
-use embassy_k3::spi::{self, DeviceConfig, Instance, PinDir};
+use embassy_k3::spi::{self, DeviceConfig, PinDir};
 use embedded_hal::spi::MODE_0;
 
-/// SPI controller of the on-board sensors.
-pub const SENSOR_SPI: Instance = Instance::McuMcspi0;
-/// Controller configuration for [`SENSOR_SPI`].
-pub const SENSOR_SPI_CONFIG: spi::Config = spi::Config { pin_dir: PinDir::D0OutD1In };
+/// SPI controller of the on-board sensors (`p.MCU_MCSPI0`).
+pub type SensorSpi = embassy_k3::peripherals::MCU_MCSPI0;
+
+/// Controller configuration for [`SensorSpi`].
+pub fn sensor_spi_config() -> spi::Config {
+    let mut c = spi::Config::default();
+    c.pin_dir = PinDir::D0OutD1In;
+    c
+}
+
+/// Mux the sensor SPI pads (CLK, D0, D1, CS1, CS3) and the IMU enable pad,
+/// with the values of the board device tree's `mcu-spi0-default-pins`.
+pub fn configure_sensor_pins() {
+    use embassy_k3::pinmux::{PIN_INPUT, PIN_OUTPUT, set_mcu};
+    for &(pad, mux, cfg) in &[
+        (0x04, 0, PIN_OUTPUT), // MCU_SPI0_CS1
+        (0x34, 2, PIN_OUTPUT), // MCU_SPI0_CS3
+        (0x08, 0, PIN_OUTPUT), // MCU_SPI0_CLK
+        (0x0C, 0, PIN_OUTPUT), // MCU_SPI0_D0 (MOSI)
+        (0x10, 0, PIN_INPUT),  // MCU_SPI0_D1 (MISO)
+        (0x30, 7, PIN_OUTPUT), // MCU_GPIO0_12 (IMU enable, held by Linux)
+    ] {
+        set_mcu(pad, mux, cfg);
+    }
+}
 
 /// Chip select of the LPS22DF barometer.
 pub const BARO_CS: u8 = 1;
 /// SPI settings of the LPS22DF barometer.
-pub const BARO_SPI: DeviceConfig = DeviceConfig { frequency: 8_000_000, mode: MODE_0 };
+pub const BARO_SPI: DeviceConfig = DeviceConfig {
+    frequency: 8_000_000,
+    mode: MODE_0,
+};
 
 /// Chip select of the ICM-20948 IMU.
 pub const IMU_CS: u8 = 3;
 /// SPI settings of the ICM-20948 for sensor reads (datasheet maximum 7 MHz).
-pub const IMU_SPI: DeviceConfig = DeviceConfig { frequency: 7_000_000, mode: MODE_0 };
+pub const IMU_SPI: DeviceConfig = DeviceConfig {
+    frequency: 7_000_000,
+    mode: MODE_0,
+};
 /// Conservative SPI clock used while configuring the ICM-20948.
-pub const IMU_SPI_SLOW: DeviceConfig = DeviceConfig { frequency: 1_000_000, mode: MODE_0 };
+pub const IMU_SPI_SLOW: DeviceConfig = DeviceConfig {
+    frequency: 1_000_000,
+    mode: MODE_0,
+};
 
 /// Motor / servo outputs on the 40-pin header (EPWM).
 ///
@@ -47,16 +82,54 @@ pub const IMU_SPI_SLOW: DeviceConfig = DeviceConfig { frequency: 1_000_000, mode
 ///
 /// Source: vendor PWM overlays (`k3-am67a-t3-gem-o1-pwm-epwm*.dtso`).
 pub mod motors {
-    use embassy_k3::gpio::{Pin, Port};
+    use embassy_k3::gpio::Port;
     use embassy_k3::pinmux;
-    use embassy_k3::pwm::{Channel, Instance};
+    use embassy_k3::pwm::Channel;
 
-    /// (EPWM module, channel, pad offset, mux, readback GPIO) per output.
-    pub const OUTPUTS: [(Instance, Channel, u32, u8, Pin); 4] = [
-        (Instance::Epwm0, Channel::A, 0x1B4, 2, Pin::new(Port::Gpio1, 15)),
-        (Instance::Epwm1, Channel::A, 0x1BC, 2, Pin::new(Port::Gpio1, 17)),
-        (Instance::Epwm1, Channel::B, 0x1C0, 2, Pin::new(Port::Gpio1, 18)),
-        (Instance::Epwm0, Channel::B, 0x1B0, 6, Pin::new(Port::Gpio1, 14)),
+    /// One motor output.
+    #[derive(Clone, Copy, Debug)]
+    pub struct Output {
+        /// EPWM module index (EPWM0 / EPWM1).
+        pub epwm: u8,
+        pub channel: Channel,
+        /// MAIN pad offset (`J722S_IOPAD`).
+        pub pad: u32,
+        /// Pad mux mode selecting the EPWM signal.
+        pub mux: u8,
+        /// GPIO line of the pad, to read the level back.
+        pub gpio: (Port, u8),
+    }
+
+    /// The motor outputs in order.
+    pub const OUTPUTS: [Output; 4] = [
+        Output {
+            epwm: 0,
+            channel: Channel::A,
+            pad: 0x1B4,
+            mux: 2,
+            gpio: (Port::Gpio1, 15),
+        },
+        Output {
+            epwm: 1,
+            channel: Channel::A,
+            pad: 0x1BC,
+            mux: 2,
+            gpio: (Port::Gpio1, 17),
+        },
+        Output {
+            epwm: 1,
+            channel: Channel::B,
+            pad: 0x1C0,
+            mux: 2,
+            gpio: (Port::Gpio1, 18),
+        },
+        Output {
+            epwm: 0,
+            channel: Channel::B,
+            pad: 0x1B0,
+            mux: 6,
+            gpio: (Port::Gpio1, 14),
+        },
     ];
 
     /// Mux the first `n` outputs (1..=4) to EPWM. Output 4 takes header pin 8
@@ -64,7 +137,7 @@ pub mod motors {
     /// can be read back through GPIO.
     pub fn configure_pins(n: usize) {
         for o in OUTPUTS.iter().take(n.min(4)) {
-            pinmux::set_main(o.2, o.3, pinmux::PIN_OUTPUT | pinmux::INPUT_EN);
+            pinmux::set_main(o.pad, o.mux, pinmux::PIN_OUTPUT | pinmux::INPUT_EN);
         }
     }
 }

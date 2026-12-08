@@ -101,7 +101,10 @@ pub static RESOURCE_TABLE: Shared = Shared(UnsafeCell::new(ResourceTable {
     ver: 1,
     num: 2,
     reserved: [0; 2],
-    offset: [offset_of!(ResourceTable, vdev) as u32, offset_of!(ResourceTable, trace) as u32],
+    offset: [
+        offset_of!(ResourceTable, vdev) as u32,
+        offset_of!(ResourceTable, trace) as u32,
+    ],
     vdev: FwRscVdev {
         ty: RSC_VDEV,
         id: VIRTIO_ID_RPMSG,
@@ -113,8 +116,20 @@ pub static RESOURCE_TABLE: Shared = Shared(UnsafeCell::new(ResourceTable {
         num_of_vrings: 2,
         reserved: [0; 2],
         vring: [
-            FwRscVdevVring { da: VRING_ADDR_ANY, align: VRING_ALIGN, num: VRING_NUM, notifyid: 1, pa: 0 },
-            FwRscVdevVring { da: VRING_ADDR_ANY, align: VRING_ALIGN, num: VRING_NUM, notifyid: 2, pa: 0 },
+            FwRscVdevVring {
+                da: VRING_ADDR_ANY,
+                align: VRING_ALIGN,
+                num: VRING_NUM,
+                notifyid: 1,
+                pa: 0,
+            },
+            FwRscVdevVring {
+                da: VRING_ADDR_ANY,
+                align: VRING_ALIGN,
+                num: VRING_NUM,
+                notifyid: 2,
+                pa: 0,
+            },
         ],
     },
     trace: FwRscTrace {

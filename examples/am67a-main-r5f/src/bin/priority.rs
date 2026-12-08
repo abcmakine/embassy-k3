@@ -31,7 +31,11 @@ async fn control_loop() {
         n += 1;
         if n == 2000 {
             // GTC ticks are 5 ns.
-            println!("high   1kHz: late avg {} ns, max {} ns", sum_late * 5 / n as u64, max_late * 5);
+            println!(
+                "high   1kHz: late avg {} ns, max {} ns",
+                sum_late * 5 / n as u64,
+                max_late * 5
+            );
             n = 0;
             max_late = 0;
             sum_late = 0;

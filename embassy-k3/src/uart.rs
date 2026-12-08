@@ -1,20 +1,24 @@
-//! UART driver (TI 16C750-compatible UART).
+//! UART driver (TI 16C750-compatible UART), 8N1.
 //!
-//! - TX: blocking, through the 64-byte FIFO (`embedded_io::Write`).
 //! - RX: interrupt-driven into a ring buffer, read asynchronously
 //!   (`embedded_io_async::Read`), so GPS / RC receivers never lose bytes while
 //!   tasks are busy.
+//! - TX: async through the 64-byte FIFO and the THR-empty interrupt
+//!   (`embedded_io_async::Write`), or blocking (`embedded_io::Write`).
+//!
+//! Pin muxing is left to the device tree / [`crate::pinmux`].
 //!
 //! Register offsets: TI MCU+ SDK `source/drivers/uart/v0/hw_uart.h`.
 
 use core::future::poll_fn;
+use core::marker::PhantomData;
 use core::ptr::{read_volatile, write_volatile};
-use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use core::task::Poll;
 
+use embassy_hal_internal::{Peri, PeripheralType};
 use embassy_sync::waitqueue::AtomicWaker;
 
-use crate::chip::{UART_BASE, UART_IRQ};
 use crate::{gtc, tisci, vim};
 
 const RHR: usize = 0x00;
@@ -39,34 +43,31 @@ const LSR_TX_FIFO_E: u32 = 1 << 5;
 const LSR_TX_SR_E: u32 = 1 << 6;
 
 const IER_RHR: u32 = 1 << 0;
+const IER_THR: u32 = 1 << 1;
 const IER_LINE: u32 = 1 << 2;
 
+/// TX FIFO depth.
+const TX_FIFO: usize = 64;
 const RX_BUF: usize = 512;
 
-/// A MAIN domain UART.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Instance {
-    Uart0 = 0,
-    Uart1,
-    Uart2,
-    Uart3,
-    Uart4,
-    Uart5,
-    Uart6,
-}
-
 /// UART configuration (8N1).
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
     pub baudrate: u32,
     /// Internal loopback (TX connected to RX inside the UART), for self-tests.
     pub loopback: bool,
+    /// VIM priority of the UART interrupt (0 = highest).
+    pub irq_priority: u8,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { baudrate: 115_200, loopback: false }
+        Self {
+            baudrate: 115_200,
+            loopback: false,
+            irq_priority: 4,
+        }
     }
 }
 
@@ -91,8 +92,8 @@ struct State {
     tail: AtomicU16, // written by the reader
     overruns: AtomicU32,
     framing: AtomicU32,
-    waker: AtomicWaker,
-    taken: AtomicBool,
+    rx_waker: AtomicWaker,
+    tx_waker: AtomicWaker,
 }
 
 impl State {
@@ -103,9 +104,14 @@ impl State {
             tail: AtomicU16::new(0),
             overruns: AtomicU32::new(0),
             framing: AtomicU32::new(0),
-            waker: AtomicWaker::new(),
-            taken: AtomicBool::new(false),
+            rx_waker: AtomicWaker::new(),
+            tx_waker: AtomicWaker::new(),
         }
+    }
+
+    fn reset(&self) {
+        self.head.store(0, Ordering::Relaxed);
+        self.tail.store(0, Ordering::Relaxed);
     }
 
     fn put(&self, b: u8) {
@@ -136,7 +142,56 @@ impl State {
     }
 }
 
-static STATE: [State; 7] = [const { State::new() }; 7];
+pub(crate) struct Info {
+    base: usize,
+    tisci_dev: u32,
+    irq: u16,
+    state: &'static State,
+    on_irq: fn(),
+}
+
+pub(crate) trait SealedInstance {
+    fn info() -> &'static Info;
+}
+
+/// A MAIN domain UART.
+#[allow(private_bounds)]
+pub trait Instance: SealedInstance + PeripheralType + 'static {}
+
+macro_rules! impl_instance {
+    ($($name:ident => ($idx:literal, $base:literal, $irq:literal),)*) => {
+        $(
+            impl SealedInstance for crate::peripherals::$name {
+                fn info() -> &'static Info {
+                    static STATE: State = State::new();
+                    fn on_irq() {
+                        handle_irq(<crate::peripherals::$name as SealedInstance>::info());
+                    }
+                    static INFO: Info = Info {
+                        base: $base,
+                        tisci_dev: tisci::dev::UART[$idx],
+                        irq: $irq,
+                        state: &STATE,
+                        on_irq,
+                    };
+                    &INFO
+                }
+            }
+            impl Instance for crate::peripherals::$name {}
+        )*
+    };
+}
+
+// IRQ lines: `CSLR_R5FSS0_CORE0_INTR_UARTn_USART_IRQ_0`.
+impl_instance! {
+    UART0 => (0, 0x0280_0000, 210),
+    UART1 => (1, 0x0281_0000, 211),
+    UART2 => (2, 0x0282_0000, 212),
+    UART3 => (3, 0x0283_0000, 213),
+    UART4 => (4, 0x0284_0000, 214),
+    UART5 => (5, 0x0285_0000, 215),
+    UART6 => (6, 0x0286_0000, 216),
+}
 
 #[inline(always)]
 fn rd(base: usize, off: usize) -> u32 {
@@ -150,9 +205,9 @@ fn wr(base: usize, off: usize, v: u32) {
     unsafe { write_volatile((base + off) as *mut u32, v) }
 }
 
-fn on_irq(idx: usize) {
-    let base = UART_BASE[idx];
-    let st = &STATE[idx];
+fn handle_irq(info: &Info) {
+    let base = info.base;
+    let st = info.state;
     loop {
         let lsr = rd(base, LSR);
         if lsr & LSR_RX_OE != 0 {
@@ -166,41 +221,32 @@ fn on_irq(idx: usize) {
         }
         st.put(rd(base, RHR) as u8);
     }
-    st.waker.wake();
-}
+    st.rx_waker.wake();
 
-macro_rules! irq_fns {
-    ($($i:literal),*) => { [$( { fn h() { on_irq($i) } h as fn() } ),*] };
-}
-static IRQ_HANDLERS: [fn(); 7] = irq_fns!(0, 1, 2, 3, 4, 5, 6);
-
-/// Allow [`Uart::new`] to be called again for `instance` (after dropping it).
-pub fn release(instance: Instance) {
-    let idx = instance as usize;
-    vim::disable(UART_IRQ[idx]);
-    wr(UART_BASE[idx], IER, 0);
-    STATE[idx].head.store(0, Ordering::Relaxed);
-    STATE[idx].tail.store(0, Ordering::Relaxed);
-    STATE[idx].taken.store(false, Ordering::Release);
+    // TX FIFO empty: mask the interrupt; the writer refills and re-enables it.
+    let ier = rd(base, IER);
+    if ier & IER_THR != 0 && rd(base, LSR) & LSR_TX_FIFO_E != 0 {
+        wr(base, IER, ier & !IER_THR);
+        st.tx_waker.wake();
+    }
 }
 
 /// An initialised UART.
-pub struct Uart {
-    idx: usize,
-    base: usize,
+pub struct Uart<'d> {
+    info: &'static Info,
+    _p: PhantomData<&'d mut ()>,
 }
 
-impl Uart {
+impl<'d> Uart<'d> {
     /// Power, reset and configure a UART, and start interrupt-driven reception.
-    pub fn new(instance: Instance, config: Config) -> Result<Self, Error> {
-        let idx = instance as usize;
-        if STATE[idx].taken.swap(true, Ordering::AcqRel) {
-            panic!("UART{} already in use", idx);
-        }
-        let dev = tisci::dev::UART[idx];
-        tisci::power_on(dev).map_err(Error::Power)?;
-        let fclk = tisci::get_clock_freq(dev, 0).ok().filter(|&f| f != 0).unwrap_or(48_000_000) as u32;
-        let base = UART_BASE[idx];
+    pub fn new<T: Instance>(_peri: Peri<'d, T>, config: Config) -> Result<Self, Error> {
+        let info = T::info();
+        let base = info.base;
+        tisci::power_on(info.tisci_dev).map_err(Error::Power)?;
+        let fclk = tisci::get_clock_freq(info.tisci_dev, 0)
+            .ok()
+            .filter(|&f| f != 0)
+            .unwrap_or(48_000_000) as u32;
 
         wr(base, SYSC, 1 << 1); // SOFTRESET
         let deadline = gtc::now() + 200 * 10_000;
@@ -241,28 +287,61 @@ impl Uart {
         while rd(base, LSR) & LSR_RX_FIFO_E != 0 {
             let _ = rd(base, RHR);
         }
-        vim::register(UART_IRQ[idx], vim::Trigger::Level, 4, IRQ_HANDLERS[idx]);
+        info.state.reset();
+        vim::register(info.irq, vim::Trigger::Level, config.irq_priority, info.on_irq);
         wr(base, IER, IER_RHR | IER_LINE);
 
-        Ok(Self { idx, base })
+        Ok(Self { info, _p: PhantomData })
     }
 
-    /// Write all bytes, waiting for FIFO space.
+    /// Write all bytes, busy-waiting for FIFO space.
     pub fn blocking_write(&mut self, data: &[u8]) {
         for &b in data {
-            while rd(self.base, LSR) & LSR_TX_FIFO_E == 0 {}
-            wr(self.base, THR, b as u32);
+            while rd(self.info.base, LSR) & LSR_TX_FIFO_E == 0 {}
+            wr(self.info.base, THR, b as u32);
         }
     }
 
-    /// Wait until everything has been sent.
+    /// Busy-wait until everything has been sent.
     pub fn blocking_flush(&mut self) {
-        while rd(self.base, LSR) & LSR_TX_SR_E == 0 {}
+        while rd(self.info.base, LSR) & LSR_TX_SR_E == 0 {}
+    }
+
+    /// Wait until the TX FIFO is empty (interrupt-driven).
+    async fn wait_tx_empty(&mut self) {
+        let info = self.info;
+        poll_fn(|cx| {
+            info.state.tx_waker.register(cx.waker());
+            if rd(info.base, LSR) & LSR_TX_FIFO_E != 0 {
+                return Poll::Ready(());
+            }
+            critical_section::with(|_| wr(info.base, IER, rd(info.base, IER) | IER_THR));
+            Poll::Pending
+        })
+        .await
+    }
+
+    /// Write all bytes, waiting for FIFO space asynchronously (64 bytes per interrupt).
+    pub async fn write(&mut self, data: &[u8]) {
+        for chunk in data.chunks(TX_FIFO) {
+            self.wait_tx_empty().await;
+            for &b in chunk {
+                wr(self.info.base, THR, b as u32);
+            }
+        }
+    }
+
+    /// Wait until everything has been handed to the transmitter, then until
+    /// the last byte has left the shift register.
+    pub async fn flush(&mut self) {
+        self.wait_tx_empty().await;
+        // At most one character time once the FIFO is empty.
+        while rd(self.info.base, LSR) & LSR_TX_SR_E == 0 {}
     }
 
     /// Read whatever has been received, without waiting.
     pub fn try_read(&mut self, buf: &mut [u8]) -> usize {
-        STATE[self.idx].take(buf)
+        self.info.state.take(buf)
     }
 
     /// Wait until at least one byte is available, then read as much as fits.
@@ -270,9 +349,9 @@ impl Uart {
         if buf.is_empty() {
             return 0;
         }
-        let st = &STATE[self.idx];
+        let st = self.info.state;
         poll_fn(|cx| {
-            st.waker.register(cx.waker());
+            st.rx_waker.register(cx.waker());
             match st.take(buf) {
                 0 => Poll::Pending,
                 n => Poll::Ready(n),
@@ -283,20 +362,28 @@ impl Uart {
 
     /// Bytes dropped because the ring buffer or the hardware FIFO was full.
     pub fn overruns(&self) -> u32 {
-        STATE[self.idx].overruns.load(Ordering::Relaxed)
+        self.info.state.overruns.load(Ordering::Relaxed)
     }
 
     /// Framing errors seen (wrong baud rate, noise).
     pub fn framing_errors(&self) -> u32 {
-        STATE[self.idx].framing.load(Ordering::Relaxed)
+        self.info.state.framing.load(Ordering::Relaxed)
     }
 }
 
-impl embedded_io::ErrorType for Uart {
+impl Drop for Uart<'_> {
+    fn drop(&mut self) {
+        vim::disable(self.info.irq);
+        wr(self.info.base, IER, 0);
+        self.info.state.reset();
+    }
+}
+
+impl embedded_io::ErrorType for Uart<'_> {
     type Error = Error;
 }
 
-impl embedded_io::Write for Uart {
+impl embedded_io::Write for Uart<'_> {
     fn write(&mut self, buf: &[u8]) -> Result<usize, Error> {
         self.blocking_write(buf);
         Ok(buf.len())
@@ -307,15 +394,19 @@ impl embedded_io::Write for Uart {
     }
 }
 
-impl embedded_io_async::Read for Uart {
+impl embedded_io_async::Read for Uart<'_> {
     async fn read(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
         Ok(Uart::read(self, buf).await)
     }
 }
 
-impl embedded_io_async::Write for Uart {
+impl embedded_io_async::Write for Uart<'_> {
     async fn write(&mut self, buf: &[u8]) -> Result<usize, Error> {
-        self.blocking_write(buf);
+        Uart::write(self, buf).await;
         Ok(buf.len())
+    }
+    async fn flush(&mut self) -> Result<(), Error> {
+        Uart::flush(self).await;
+        Ok(())
     }
 }

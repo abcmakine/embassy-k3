@@ -63,3 +63,9 @@ pub fn get_main(offset: u32) -> u32 {
     // SAFETY: pad configuration register (readable while locked).
     unsafe { read_volatile((MAIN_PADCFG + PADCONFIG0 + offset as usize) as *const u32) }
 }
+
+/// Current value of an MCU pad register.
+pub fn get_mcu(offset: u32) -> u32 {
+    // SAFETY: pad configuration register (readable while locked).
+    unsafe { read_volatile((MCU_PADCFG + PADCONFIG0 + offset as usize) as *const u32) }
+}

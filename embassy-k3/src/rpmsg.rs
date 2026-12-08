@@ -74,7 +74,14 @@ impl Vring {
         let desc = da;
         let avail = da + 16 * num_u;
         let used = (avail + 4 + 2 * num_u + 2 + align as usize - 1) & !(align as usize - 1);
-        Self { num: num as u16, desc, avail, used, notifyid, last_avail: 0 }
+        Self {
+            num: num as u16,
+            desc,
+            avail,
+            used,
+            notifyid,
+            last_avail: 0,
+        }
     }
 
     fn r16(addr: usize) -> u16 {
@@ -163,7 +170,10 @@ impl Rpmsg {
         while rsc_table::vdev_status() & VIRTIO_CONFIG_S_DRIVER_OK == 0 {
             embassy_time::Timer::after_millis(1).await;
         }
-        Self { tx: Vring::new(0), rx: Vring::new(1) }
+        Self {
+            tx: Vring::new(0),
+            rx: Vring::new(1),
+        }
     }
 
     /// vring addresses and notify IDs, for diagnostics: ((tx da, id), (rx da, id)).

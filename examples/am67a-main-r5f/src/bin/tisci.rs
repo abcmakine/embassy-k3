@@ -2,12 +2,15 @@
 #![no_std]
 #![no_main]
 
-use embassy_k3::tisci::{self, dev, DeviceState};
 use embassy_k3::println;
+use embassy_k3::tisci::{self, DeviceState, dev};
 
 fn show(name: &str, id: u32) {
     match tisci::get_device(id) {
-        Ok(s) => println!("  {name:<12} id={id:<3} programmed={} current={}", s.programmed_state, s.current_state),
+        Ok(s) => println!(
+            "  {name:<12} id={id:<3} programmed={} current={}",
+            s.programmed_state, s.current_state
+        ),
         Err(e) => println!("  {name:<12} id={id:<3} error {e:?}"),
     }
 }
@@ -16,7 +19,13 @@ fn show(name: &str, id: u32) {
 fn main() -> ! {
     embassy_k3::trace::init();
     match tisci::version() {
-        Ok(v) => println!("TISCI: '{}' rev {} ABI {}.{}", v.description(), v.revision, v.abi_major, v.abi_minor),
+        Ok(v) => println!(
+            "TISCI: '{}' rev {} ABI {}.{}",
+            v.description(),
+            v.revision,
+            v.abi_major,
+            v.abi_minor
+        ),
         Err(e) => println!("TISCI version error: {e:?}"),
     }
 
@@ -43,7 +52,10 @@ fn main() -> ! {
             println!("  TIMER2 clk{clk} = {hz} Hz");
         }
     }
-    println!("TIMER2 rev {:#x}", embassy_k3::dmtimer::DmTimer::new(embassy_k3::dmtimer::Instance::Timer2).revision());
+    println!(
+        "TIMER2 rev {:#x}",
+        embassy_k3::dmtimer::DmTimer::new(embassy_k3::dmtimer::Instance::Timer2).revision()
+    );
     println!("done");
     loop {
         embassy_k3::remoteproc::poll();

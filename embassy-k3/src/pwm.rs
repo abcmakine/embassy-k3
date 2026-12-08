@@ -8,7 +8,10 @@
 //! The time-base clock of each module is gated in
 //! `CTRLMMR_EPWM_TB_CLKEN` (MAIN CTRL_MMR 0x0010_4130).
 
+use core::marker::PhantomData;
 use core::ptr::{read_volatile, write_volatile};
+
+use embassy_hal_internal::{Peri, PeripheralType};
 
 use crate::{pinmux, tisci};
 
@@ -29,19 +32,30 @@ const PCCTL: usize = 0x3C;
 const CTRL_MMR: usize = 0x0010_0000;
 const EPWM_TB_CLKEN: usize = 0x4130;
 
-/// An EPWM module. EPWM2 drives the board fan under Linux on the Gemstone O1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Instance {
-    Epwm0 = 0,
-    Epwm1,
-    Epwm2,
+pub(crate) trait SealedInstance {
+    /// Module index (EPWMn).
+    const N: u8;
 }
 
-impl Instance {
-    const fn base(self) -> usize {
-        0x2300_0000 + 0x1_0000 * self as usize
-    }
+/// An EPWM module. EPWM2 drives the board fan under Linux on the Gemstone O1.
+#[allow(private_bounds)]
+pub trait Instance: SealedInstance + PeripheralType + 'static {}
+
+macro_rules! impl_instance {
+    ($($name:ident => $n:literal,)*) => {
+        $(
+            impl SealedInstance for crate::peripherals::$name {
+                const N: u8 = $n;
+            }
+            impl Instance for crate::peripherals::$name {}
+        )*
+    };
+}
+
+impl_instance! {
+    EPWM0 => 0,
+    EPWM1 => 1,
+    EPWM2 => 2,
 }
 
 /// Output channel of a module.
@@ -60,19 +74,24 @@ pub enum Error {
 }
 
 /// An EPWM module running in up-count mode.
-pub struct Pwm {
+pub struct Pwm<'d> {
+    _p: PhantomData<&'d mut ()>,
     base: usize,
     tbclk: u32,
     period: u16,
 }
 
-impl Pwm {
+impl<'d> Pwm<'d> {
     /// Power the module, enable its time-base clock and start it at `freq_hz`
     /// with both outputs low (duty 0).
-    pub fn new(instance: Instance, freq_hz: u32) -> Result<Self, Error> {
-        let dev = tisci::dev::EPWM[instance as usize];
+    pub fn new<T: Instance>(_peri: Peri<'d, T>, freq_hz: u32) -> Result<Self, Error> {
+        let n = T::N;
+        let dev = tisci::dev::EPWM[n as usize];
         tisci::power_on(dev).map_err(Error::Power)?;
-        let fclk = tisci::get_clock_freq(dev, 0).ok().filter(|&f| f != 0).unwrap_or(250_000_000) as u32;
+        let fclk = tisci::get_clock_freq(dev, 0)
+            .ok()
+            .filter(|&f| f != 0)
+            .unwrap_or(250_000_000) as u32;
 
         // Smallest prescaler (best resolution) whose period fits in 16 bits.
         const HSP: [u32; 8] = [1, 2, 4, 6, 8, 10, 12, 14];
@@ -81,7 +100,7 @@ impl Pwm {
             for (hsp_code, hsp) in HSP.iter().enumerate() {
                 let div = (1 << clkdiv) * hsp;
                 let counts = (fclk / div + freq_hz / 2) / freq_hz.max(1);
-                if (2..=65536).contains(&counts) && best.map_or(true, |(d, _, _, _)| div < d) {
+                if (2..=65536).contains(&counts) && best.is_none_or(|(d, _, _, _)| div < d) {
                     best = Some((div, clkdiv, hsp_code as u32, counts));
                 }
             }
@@ -93,10 +112,15 @@ impl Pwm {
         critical_section::with(|_| {
             let r = (CTRL_MMR + EPWM_TB_CLKEN) as *mut u32;
             // SAFETY: CTRL_MMR register, unlocked above.
-            unsafe { write_volatile(r, read_volatile(r) | (1 << instance as u32)) };
+            unsafe { write_volatile(r, read_volatile(r) | (1 << n)) };
         });
 
-        let pwm = Self { base: instance.base(), tbclk: fclk / div, period: (counts - 1) as u16 };
+        let pwm = Self {
+            _p: PhantomData,
+            base: 0x2300_0000 + 0x1_0000 * n as usize,
+            tbclk: fclk / div,
+            period: (counts - 1) as u16,
+        };
         pwm.w(TBCTL, 3); // freeze while configuring
         pwm.w(TBCNT, 0);
         pwm.w(TBPRD, pwm.period);

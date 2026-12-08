@@ -8,3 +8,4 @@ description = "Board support for the T3 Gemstone O1 (AM67A) MAIN R5F: on-board s
 [dependencies]
 embassy-k3 = { path = "../../embassy-k3", features = ["am67a-main-r5f"] }
 embedded-hal = "1.0"
+embedded-hal-async = "1.0"

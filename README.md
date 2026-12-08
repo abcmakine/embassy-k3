@@ -114,7 +114,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `ticker` | executor + timers |
 | `spi_probe` | sensor chip selects at several SPI clocks |
 | `priority` | 1 kHz loop in a high-priority executor next to a CPU hog |
-| `uart_loopback` | UART6 internal loopback at up to 3 Mbaud |
+| `uart_loopback` | UART3 internal loopback at up to 3 Mbaud |
 | `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, measured through GPIO |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
 | `rpmsg_echo` | RPMsg echo; Linux side: `tools/rpmsg_test.py` |
@@ -122,18 +122,34 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 
 ## Pitfalls
 
-- **A core that cannot be stopped hangs `reboot` too.** If the firmware does
-  not answer `RP_MBOX_SHUTDOWN` and park in WFI within 2 ms, `stop` fails and
-  the board hangs on reboot until power-cycled. `embassy-k3` serves the
-  handshake from FIQ, masks every VIM line before acknowledging (a pending
-  interrupt makes WFI return at once), and panic/abort handlers keep polling
-  the mailbox.
+Board-level problems (eMMC boot, network, reboot hang, ...) and their fixes:
+[docs/gemstone-o1-troubleshooting.md](docs/gemstone-o1-troubleshooting.md).
+
+
+- **A core that cannot be stopped cannot be restarted.** If the firmware does
+  not answer `RP_MBOX_SHUTDOWN` and park in WFI within 2 ms, `stop` fails.
+  `embassy-k3` serves the handshake from FIQ, masks every VIM line before
+  acknowledging (a pending interrupt makes WFI return at once), and
+  panic/abort handlers keep polling the mailbox.
+- **Gemstone O1: `reboot` hangs until the eMMC reset is enabled.** The board
+  boots from the eMMC boot partition; Linux leaves the eMMC in HS200, and the
+  eMMC ignores its RST_n pin by default, so after a warm reset the boot ROM
+  cannot read it. The board wires RST_n to the SoC warm-reset status
+  (`RESETSTATz`), so enabling the eMMC's one-time-programmable reset function
+  fixes it: `sudo mmc hwreset enable /dev/mmcblk0` (check with
+  `mmc extcsd read /dev/mmcblk0 | grep RST_N`, expect `0x01`). Not related to
+  the R5F firmware.
 - **McSPI reset leaves every chip select active.** After a soft reset all
   `CHxCONF.EPOL` bits are 0 (chip select active high), so the CS line of a
   channel that has not been used yet sits low and its device receives the
   transfers of the other channels. On the Gemstone O1 the ICM-20948 set-up
   writes went into the LPS22DF, which then read `0x00` until a power cycle.
   `Spi::new` sets every channel to active-low CS right after the reset.
+- **Linux must not drive a peripheral the R5F uses.** Interrupts reach both
+  the A53 and the R5F; Linux's `omap2_mcspi` handler clears `IRQENABLE`, so
+  the R5F lost McSPI interrupts, and `omap8250` drains UART RX FIFOs. Mark
+  the controllers `status = "reserved"` in the device tree (Gemstone O1:
+  `tools/install-r5f-overlay.sh`) and check `/proc/interrupts`.
 - Once the R5F has requested a device through TISCI (e.g. MCU_MCSPI0), Linux
   cannot power it any more (`spidev` returns `ENODEV`) until the next boot.
 - Waking tasks from FIQ is not allowed (it can break a critical section that

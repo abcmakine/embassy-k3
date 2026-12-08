@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//
+// Hand peripherals used by the MAIN R5F (embassy-k3) over from Linux.
+//
+// Linux drivers bound to these controllers share their interrupts with the
+// R5F and touch their registers (omap2_mcspi clears IRQENABLE in its IRQ
+// handler), so they must not probe. "reserved" = in use by other software.
+//
+// Built without dtc by tools/gen-r5f-overlay.py (same content).
+
+/dts-v1/;
+/plugin/;
+
+&{/chosen} {
+	overlays {
+		gemstone-o1-r5f.kernel = "embassy-k3";
+	};
+};
+
+// MCU_MCSPI0: on-board IMU + barometer.
+&{/bus@f0000/bus@4000000/spi@4b00000} {
+	status = "reserved";
+};
+
+// EPWM0 / EPWM1: motor outputs. (EPWM2 drives the fan and stays with Linux.)
+&{/bus@f0000/pwm@23000000} {
+	status = "reserved";
+};
+
+&{/bus@f0000/pwm@23010000} {
+	status = "reserved";
+};

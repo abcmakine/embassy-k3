@@ -43,20 +43,41 @@ pub(crate) fn init_irq() {
     // The new-message status is an event, not a level: messages that arrived
     // before the interrupt was enabled (Linux sends an echo request right
     // after start) do not raise it again, so drain them now.
-    poll();
+    poll_inner();
     // SAFETY: only the mailbox is routed to FIQ.
     unsafe { core::arch::asm!("cpsie f", options(nomem, nostack)) };
 }
 
 fn on_interrupt() {
     RX.clear_new_msg_irq();
-    poll();
+    poll_inner();
 }
 
 /// Process pending messages from Linux. Call it periodically when interrupts
-/// are not used (e.g. a bare-metal loop); with [`crate::init`] it runs from the
-/// mailbox FIQ.
+/// are not used (e.g. a bare-metal loop); with [`crate::init`] it also runs
+/// from the mailbox FIQ.
+///
+/// Runs with FIQs masked: reading a message is two register accesses
+/// (status, then data), and the mailbox FIQ must not run in between, or one
+/// side reads an empty FIFO and the message exchange with Linux breaks
+/// (seen as a lost echo reply and a `stop` that times out).
 pub fn poll() {
+    let cpsr: u32;
+    // SAFETY: reads CPSR.
+    unsafe { core::arch::asm!("mrs {}, cpsr", out(reg) cpsr, options(nomem, nostack, preserves_flags)) };
+    let fiq_enabled = cpsr & (1 << 6) == 0;
+    if fiq_enabled {
+        // SAFETY: masks FIQ; restored below.
+        unsafe { core::arch::asm!("cpsid f", options(nomem, nostack)) };
+    }
+    poll_inner();
+    if fiq_enabled {
+        // SAFETY: restores the FIQ mask read above.
+        unsafe { core::arch::asm!("cpsie f", options(nomem, nostack)) };
+    }
+}
+
+fn poll_inner() {
     while let Some(msg) = RX.try_read() {
         match msg {
             RP_MBOX_SHUTDOWN => shutdown(),

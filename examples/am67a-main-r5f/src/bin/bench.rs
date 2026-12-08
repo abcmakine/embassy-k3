@@ -58,7 +58,10 @@ fn time<T>(name: &str, f: impl FnOnce() -> T) {
 #[aarch32_rt::entry]
 fn main() -> ! {
     embassy_k3::trace::init();
-    println!("bench: caches {}", if embassy_k3::cache::enabled() { "on" } else { "off" });
+    println!(
+        "bench: caches {}",
+        if embassy_k3::cache::enabled() { "on" } else { "off" }
+    );
     time("int", || int_work(1_000_000));
     time("float", || float_work(200_000));
     time("mem", mem_work);

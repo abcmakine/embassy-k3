@@ -11,6 +11,8 @@ embassy-executor = "0.10"
 embassy-time = { version = "0.5", features = ["tick-hz-200_000_000"] }
 aarch32-rt = "0.5"
 embedded-hal = "1.0"
+embedded-hal-async = "1.0"
+embassy-sync = "0.7"
 critical-section = "1.2"
 static_cell = "2"
 gemstone-o1 = { path = "../../boards/gemstone-o1" }

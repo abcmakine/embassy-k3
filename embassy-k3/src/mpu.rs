@@ -54,14 +54,42 @@ const SHARED_SIZE: u32 = (layout::TRACE_BUF_BASE + layout::TRACE_BUF_SIZE - layo
 #[unsafe(no_mangle)]
 pub static __EMBASSY_K3_MPU_REGIONS: [Region; 7] = [
     // Background: whole 4 GiB as device memory (peripherals), no execution.
-    Region { base: 0, size_enable: 0x3F, access: DEVICE },
-    Region { base: layout::ATCM_BASE, size_enable: size_enable(layout::ATCM_SIZE), access: NORMAL_NC },
-    Region { base: layout::BTCM_BASE, size_enable: size_enable(layout::BTCM_SIZE), access: NORMAL_NC },
+    Region {
+        base: 0,
+        size_enable: 0x3F,
+        access: DEVICE,
+    },
+    Region {
+        base: layout::ATCM_BASE,
+        size_enable: size_enable(layout::ATCM_SIZE),
+        access: NORMAL_NC,
+    },
+    Region {
+        base: layout::BTCM_BASE,
+        size_enable: size_enable(layout::BTCM_SIZE),
+        access: NORMAL_NC,
+    },
     // 0xA000_0000 - 0xAFFF_FFFF: remote-core carve-outs and IPC shared memory.
-    Region { base: 0xA000_0000, size_enable: size_enable(0x1000_0000), access: NORMAL_NC },
-    Region { base: DDR_WINDOW, size_enable: size_enable(0x100_0000), access: NORMAL_WB },
-    Region { base: layout::DMA_BASE, size_enable: size_enable(layout::DMA_SIZE), access: NORMAL_NC },
-    Region { base: layout::RSC_TABLE_BASE, size_enable: size_enable(SHARED_SIZE), access: NORMAL_NC },
+    Region {
+        base: 0xA000_0000,
+        size_enable: size_enable(0x1000_0000),
+        access: NORMAL_NC,
+    },
+    Region {
+        base: DDR_WINDOW,
+        size_enable: size_enable(0x100_0000),
+        access: NORMAL_WB,
+    },
+    Region {
+        base: layout::DMA_BASE,
+        size_enable: size_enable(layout::DMA_SIZE),
+        access: NORMAL_NC,
+    },
+    Region {
+        base: layout::RSC_TABLE_BASE,
+        size_enable: size_enable(SHARED_SIZE),
+        access: NORMAL_NC,
+    },
 ];
 
 /// Number of entries in [`__EMBASSY_K3_MPU_REGIONS`].
@@ -70,6 +98,6 @@ pub static __EMBASSY_K3_MPU_REGION_COUNT: u32 = __EMBASSY_K3_MPU_REGIONS.len() a
 
 const _: () = assert!(layout::DDR_BASE >= 0xA000_0000 && layout::DDR_BASE + layout::DDR_SIZE <= 0xB000_0000);
 const _: () = assert!(layout::DDR_BASE >= DDR_WINDOW && layout::DDR_BASE + layout::DDR_SIZE <= DDR_WINDOW + 0x100_0000);
-const _: () = assert!(layout::DMA_BASE % layout::DMA_SIZE == 0 && layout::DMA_SIZE.is_power_of_two());
-const _: () = assert!(layout::RSC_TABLE_BASE % SHARED_SIZE == 0);
+const _: () = assert!(layout::DMA_BASE.is_multiple_of(layout::DMA_SIZE) && layout::DMA_SIZE.is_power_of_two());
+const _: () = assert!(layout::RSC_TABLE_BASE.is_multiple_of(SHARED_SIZE));
 const _: () = assert!(layout::RSC_TABLE_BASE + SHARED_SIZE <= layout::DDR_BASE + layout::DDR_SIZE);

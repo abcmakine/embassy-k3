@@ -19,7 +19,7 @@ use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use embassy_executor::{raw, SendSpawner, Spawner};
+use embassy_executor::{SendSpawner, Spawner, raw};
 
 use crate::vim;
 

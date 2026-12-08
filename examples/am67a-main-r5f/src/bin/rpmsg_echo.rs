@@ -6,7 +6,7 @@
 use embassy_executor::Spawner;
 use embassy_k3::executor::Executor;
 use embassy_k3::println;
-use embassy_k3::rpmsg::{Rpmsg, MAX_PAYLOAD};
+use embassy_k3::rpmsg::{MAX_PAYLOAD, Rpmsg};
 use static_cell::StaticCell;
 
 const LOCAL_ADDR: u32 = 14;
@@ -15,7 +15,9 @@ const LOCAL_ADDR: u32 = 14;
 fn main() -> ! {
     embassy_k3::init(Default::default());
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
-    EXECUTOR.init(Executor::new()).run(|spawner| spawner.spawn(main_task(spawner).unwrap()))
+    EXECUTOR
+        .init(Executor::new())
+        .run(|spawner| spawner.spawn(main_task(spawner).unwrap()))
 }
 
 #[embassy_executor::task]
@@ -40,7 +42,7 @@ async fn main_task(_spawner: Spawner) {
         if let Err(e) = rp.send(LOCAL_ADDR, m.src, &out[..n]).await {
             println!("rpmsg: send failed {e:?}");
         }
-        if count <= 3 || count % 1000 == 0 {
+        if count <= 3 || count.is_multiple_of(1000) {
             println!("rpmsg: #{count} {} bytes from {}", m.len, m.src);
         }
     }

@@ -44,10 +44,10 @@ pub fn clean(addr: usize, len: usize) {
 ///
 /// Lines only partly covered by the range are cleaned first so neighbouring data is not lost.
 pub fn invalidate(addr: usize, len: usize) {
-    if addr % LINE != 0 {
+    if !addr.is_multiple_of(LINE) {
         clean(addr, 1);
     }
-    if (addr + len) % LINE != 0 {
+    if !(addr + len).is_multiple_of(LINE) {
         clean(addr + len - 1, 1);
     }
     for_each_line(addr, len, |a| unsafe {

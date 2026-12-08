@@ -3,8 +3,8 @@
 //! Register map: ICM-20948 datasheet DS-000189. Registers are banked; bank 0
 //! holds the sensor outputs, bank 2 the full-scale and rate settings.
 
-use embedded_hal::delay::DelayNs;
-use embedded_hal::spi::{Operation, SpiDevice};
+use embedded_hal_async::delay::DelayNs;
+use embedded_hal_async::spi::{Operation, SpiDevice};
 
 const REG_BANK_SEL: u8 = 0x7F;
 
@@ -103,62 +103,73 @@ impl<S: SpiDevice> Icm20948<S> {
     /// Reset and configure the sensor.
     ///
     /// `gyro_rate_div`: output rate = 1125 Hz / (1 + div) with the DLPF on.
-    pub fn new(
+    pub async fn new(
         spi: S,
         delay: &mut impl DelayNs,
         accel_range: AccelRange,
         gyro_range: GyroRange,
         rate_div: u8,
     ) -> Result<Self, Error<S::Error>> {
-        let mut dev = Self { spi, bank: 0xFF, accel_range, gyro_range };
-        dev.write(0, PWR_MGMT_1, 0x80)?; // device reset
-        delay.delay_ms(100);
+        let mut dev = Self {
+            spi,
+            bank: 0xFF,
+            accel_range,
+            gyro_range,
+        };
+        dev.write(0, PWR_MGMT_1, 0x80).await?; // device reset
+        delay.delay_ms(100).await;
         dev.bank = 0xFF;
-        let id = dev.read_reg(0, WHO_AM_I)?;
+        let id = dev.read_reg(0, WHO_AM_I).await?;
         if id != DEVICE_ID {
             return Err(Error::WrongId(id));
         }
-        dev.write(0, PWR_MGMT_1, 0x01)?; // wake, auto-select best clock
-        delay.delay_ms(20);
-        dev.write(0, USER_CTRL, 0x10)?; // I2C_IF_DIS: SPI only
-        dev.write(0, PWR_MGMT_2, 0x00)?; // all axes on
+        dev.write(0, PWR_MGMT_1, 0x01).await?; // wake, auto-select best clock
+        delay.delay_ms(20).await;
+        dev.write(0, USER_CTRL, 0x10).await?; // I2C_IF_DIS: SPI only
+        dev.write(0, PWR_MGMT_2, 0x00).await?; // all axes on
 
         // Gyro: DLPF on (FCHOICE = 1), DLPFCFG = 1 (~197 Hz), range.
-        dev.write(2, GYRO_CONFIG_1, (1 << 3) | ((gyro_range as u8) << 1) | 1)?;
-        dev.write(2, GYRO_SMPLRT_DIV, rate_div)?;
+        dev.write(2, GYRO_CONFIG_1, (1 << 3) | ((gyro_range as u8) << 1) | 1)
+            .await?;
+        dev.write(2, GYRO_SMPLRT_DIV, rate_div).await?;
         // Accel: DLPF on, DLPFCFG = 1 (~246 Hz), range.
-        dev.write(2, ACCEL_CONFIG, (1 << 3) | ((accel_range as u8) << 1) | 1)?;
-        dev.write(2, ACCEL_SMPLRT_DIV_2, rate_div)?;
-        dev.select_bank(0)?;
-        delay.delay_ms(20);
+        dev.write(2, ACCEL_CONFIG, (1 << 3) | ((accel_range as u8) << 1) | 1)
+            .await?;
+        dev.write(2, ACCEL_SMPLRT_DIV_2, rate_div).await?;
+        dev.select_bank(0).await?;
+        delay.delay_ms(20).await;
         Ok(dev)
     }
 
-    fn select_bank(&mut self, bank: u8) -> Result<(), S::Error> {
+    async fn select_bank(&mut self, bank: u8) -> Result<(), S::Error> {
         if self.bank != bank {
-            self.spi.write(&[REG_BANK_SEL, bank << 4])?;
+            self.spi.write(&[REG_BANK_SEL, bank << 4]).await?;
             self.bank = bank;
         }
         Ok(())
     }
 
-    fn write(&mut self, bank: u8, reg: u8, value: u8) -> Result<(), S::Error> {
-        self.select_bank(bank)?;
-        self.spi.write(&[reg & 0x7F, value])
+    async fn write(&mut self, bank: u8, reg: u8, value: u8) -> Result<(), S::Error> {
+        self.select_bank(bank).await?;
+        self.spi.write(&[reg & 0x7F, value]).await
     }
 
-    fn read_reg(&mut self, bank: u8, reg: u8) -> Result<u8, S::Error> {
-        self.select_bank(bank)?;
+    async fn read_reg(&mut self, bank: u8, reg: u8) -> Result<u8, S::Error> {
+        self.select_bank(bank).await?;
         let mut buf = [0u8];
-        self.spi.transaction(&mut [Operation::Write(&[reg | 0x80]), Operation::Read(&mut buf)])?;
+        self.spi
+            .transaction(&mut [Operation::Write(&[reg | 0x80]), Operation::Read(&mut buf)])
+            .await?;
         Ok(buf[0])
     }
 
     /// Read accelerometer, gyroscope and temperature in one burst.
-    pub fn read_raw(&mut self) -> Result<Raw, S::Error> {
-        self.select_bank(0)?;
+    pub async fn read_raw(&mut self) -> Result<Raw, S::Error> {
+        self.select_bank(0).await?;
         let mut b = [0u8; 14];
-        self.spi.transaction(&mut [Operation::Write(&[ACCEL_XOUT_H | 0x80]), Operation::Read(&mut b)])?;
+        self.spi
+            .transaction(&mut [Operation::Write(&[ACCEL_XOUT_H | 0x80]), Operation::Read(&mut b)])
+            .await?;
         let w = |i: usize| i16::from_be_bytes([b[i], b[i + 1]]);
         Ok(Raw {
             accel: [w(0), w(2), w(4)],
@@ -168,8 +179,8 @@ impl<S: SpiDevice> Icm20948<S> {
     }
 
     /// Read and scale one sample.
-    pub fn read(&mut self) -> Result<Sample, S::Error> {
-        let r = self.read_raw()?;
+    pub async fn read(&mut self) -> Result<Sample, S::Error> {
+        let r = self.read_raw().await?;
         let a = 9.80665 / self.accel_range.sensitivity();
         let g = core::f32::consts::PI / 180.0 / self.gyro_range.sensitivity();
         Ok(Sample {
@@ -192,7 +203,7 @@ impl<S: SpiDevice> Icm20948<S> {
 
 impl<S: SpiDevice> Icm20948<S> {
     /// `WHO_AM_I` of the device.
-    pub fn who_am_i(&mut self) -> Result<u8, S::Error> {
-        self.read_reg(0, WHO_AM_I)
+    pub async fn who_am_i(&mut self) -> Result<u8, S::Error> {
+        self.read_reg(0, WHO_AM_I).await
     }
 }

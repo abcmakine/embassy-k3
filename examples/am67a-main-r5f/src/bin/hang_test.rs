@@ -9,7 +9,9 @@ use embassy_k3::println;
 fn main() -> ! {
     embassy_k3::init(Default::default());
     println!("hang_test: spinning with IRQs disabled; `r5f-run --stop` must still work");
-    critical_section::with(|_| loop {
-        core::hint::spin_loop();
+    critical_section::with(|_| {
+        loop {
+            core::hint::spin_loop();
+        }
     })
 }

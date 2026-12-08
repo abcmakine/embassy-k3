@@ -1,0 +1,16 @@
+# Mirrors tools/ci.sh. Actions are not enabled for this repository yet;
+# run `sh tools/ci.sh` locally before pushing.
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7r-none-eabihf
+          components: clippy, rustfmt
+      - run: sh tools/ci.sh

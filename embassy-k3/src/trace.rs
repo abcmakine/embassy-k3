@@ -25,7 +25,11 @@ fn buf() -> *mut u8 {
 pub fn init() {
     // Keep the resource table alive through the link.
     let _ = crate::rsc_table::version();
-    debug_assert_eq!(buf() as u32, layout::TRACE_BUF_BASE, "trace buffer not at its linked address");
+    debug_assert_eq!(
+        buf() as u32,
+        layout::TRACE_BUF_BASE,
+        "trace buffer not at its linked address"
+    );
     critical_section::with(|_| {
         // Clear the buffer only once, so a second call (e.g. from
         // `embassy_k3::init` after an early `trace::init`) keeps the output.

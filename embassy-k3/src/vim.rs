@@ -172,13 +172,17 @@ fn is_pulse(irq: usize) -> bool {
     read(int_type(irq)) & bit(irq) != 0
 }
 
-/// IRQ entry: called from the IRQ exception handler with IRQs masked.
-pub(crate) fn on_irq() {
+/// IRQ entry: call from the IRQ exception handler, with IRQs masked.
+///
+/// The `rt` feature does this; call it yourself only with your own start-up code.
+pub fn on_irq() {
     dispatch(IRQVEC, ACTIRQ, true);
 }
 
-/// FIQ entry: called from the FIQ exception handler with FIQs and IRQs masked.
-pub(crate) fn on_fiq() {
+/// FIQ entry: call from the FIQ exception handler, with FIQs and IRQs masked.
+///
+/// The `rt` feature does this; call it yourself only with your own start-up code.
+pub fn on_fiq() {
     dispatch(FIQVEC, ACTFIQ, false);
 }
 
@@ -187,7 +191,11 @@ fn dispatch(vec: usize, act: usize, nest: bool) {
     let _ = read(vec);
     let active = read(act);
     if active & 0x8000_0000 == 0 {
-        return; // spurious
+        // Spurious (e.g. a level source deasserted before ACTIRQ was read).
+        // The vector read above still latched the prioritisation logic, so it
+        // must be acknowledged or lower-priority lines stay blocked.
+        write(vec, 0);
+        return;
     }
     let irq = (active as usize) & (VIM_NUM_IRQS - 1);
     let pulse = is_pulse(irq);
