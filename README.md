@@ -38,7 +38,7 @@ Board support (`boards/gemstone-o1`):
 |---|---|---|
 | ICM-20948 IMU (accel, gyro, temp) | MCU_MCSPI0 CS3 | tested: 1 kHz, 14-byte read <= 53 us at 7 MHz |
 | LPS22DF barometer | MCU_MCSPI0 CS1 | tested: 25 Hz pressure + temperature |
-| Motor outputs 1-4 | EPWM0/1 on header pins 29, 31, 33, 8 | outputs 1-3 tested |
+| Motor outputs 1-4 | EPWM0/1 on header pins 29, 31, 33, 32 | tested (pulse width and trip on all four) |
 
 ## Layout
 

@@ -63,18 +63,16 @@ pub type HeaderI2c = embassy_k3::peripherals::MCU_I2C0;
 /// | TX (to receiver RX) | 8  | 0x1B0 | 2 |
 /// | RX (from receiver TX) | 10 | 0x1AC | 2 |
 ///
-/// Two conflicts to settle before use:
-/// - Linux binds UART1 (`/dev/ttyS3`): reserve it for the R5F in the
-///   device-tree overlay, like the other R5F peripherals.
-/// - Header pin 8 is also motor output 4 ([`motors`], EHRPWM0_B, mux 6).
-///   With the receiver here only outputs 1-3 are free; a receive-only
-///   protocol (SBUS through an external inverter) needs pin 10 alone.
+/// Linux binds UART1 (`/dev/ttyS3`) unless the `gemstone-o1-r5f` overlay
+/// reserves it for the R5F. No other header pin reaches a free UART:
+/// UART6 (pins 7 / 11) is the Bluetooth UART, WKUP_UART0 (pins 18 / 26)
+/// belongs to the wake-up domain, and UART2-5 / MCU_UART0 have no header
+/// ball (AM67A datasheet SPRSPA3B, tables 5-74 to 5-79).
 ///
 /// Source: Linux pinmux `main-uart1-default-pins`.
 pub type RcUart = embassy_k3::peripherals::UART1;
 
-/// Mux header pins 8 / 10 to UART1 TX / RX (see [`RcUart`]). Pin 8 then no
-/// longer carries motor output 4.
+/// Mux header pins 8 / 10 to UART1 TX / RX (see [`RcUart`]).
 pub fn configure_rc_uart_pins() {
     use embassy_k3::pinmux::{PIN_INPUT_PULLUP, PIN_OUTPUT, set_main};
     set_main(0x1B0, 2, PIN_OUTPUT); // UART1_TXD
@@ -110,9 +108,19 @@ pub const IMU_SPI_SLOW: DeviceConfig = DeviceConfig {
 /// | 1 | 29 | EHRPWM0_A | 0x1B4 | 2 | GPIO1_15 |
 /// | 2 | 31 | EHRPWM1_A | 0x1BC | 2 | GPIO1_17 |
 /// | 3 | 33 | EHRPWM1_B | 0x1C0 | 2 | GPIO1_18 |
-/// | 4 | 8  | EHRPWM0_B | 0x1B0 | 6 | GPIO1_14 (shared with UART1 TX, see [`RcUart`]) |
+/// | 4 | 32 | EHRPWM0_B | 0x1B8 | 2 | GPIO1_16 |
 ///
-/// Source: vendor PWM overlays (`k3-am67a-t3-gem-o1-pwm-epwm*.dtso`).
+/// All four are EPWM outputs, so DShot and the fail-safe [`Trip`] cover
+/// them alike. EHRPWM0_B also reaches header pin 8 (pad 0x1B0, mux 6), but
+/// that pin is the RC receiver's UART1 TX ([`RcUart`]). Pin 32 is ECAP0 in
+/// the vendor overlay `pwm-ecap0-gpio12`, which the R5F overlay installer
+/// drops.
+///
+/// Source: vendor PWM overlays (`k3-am67a-t3-gem-o1-pwm-*.dtso`), the
+/// Gemstone pinmux DT (`k3-am67a-t3-gem-o1-pinmux.dtsi`); output 4 verified
+/// on pin 32 by reading the pad back through GPIO.
+///
+/// [`Trip`]: embassy_k3::pwm::Trip
 pub mod motors {
     use embassy_k3::gpio::Port;
     use embassy_k3::pinmux;
@@ -158,15 +166,14 @@ pub mod motors {
         Output {
             epwm: 0,
             channel: Channel::B,
-            pad: 0x1B0,
-            mux: 6,
-            gpio: (Port::Gpio1, 14),
+            pad: 0x1B8,
+            mux: 2,
+            gpio: (Port::Gpio1, 16),
         },
     ];
 
-    /// Mux the first `n` outputs (1..=4) to EPWM. Output 4 takes header pin 8
-    /// from UART1 TX (`/dev/ttyS3`). The input buffer stays on so the level
-    /// can be read back through GPIO.
+    /// Mux the first `n` outputs (1..=4) to EPWM. The input buffer stays on
+    /// so the level can be read back through GPIO.
     pub fn configure_pins(n: usize) {
         for o in OUTPUTS.iter().take(n.min(4)) {
             pinmux::set_main(o.pad, o.mux, pinmux::PIN_OUTPUT | pinmux::INPUT_EN);

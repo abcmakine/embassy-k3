@@ -238,7 +238,7 @@ Linux never used the bus). Whichever core got there first won.
 **Fix:** Linux must not have a driver on a peripheral the R5F uses. The
 `gemstone-o1-r5f` overlay
 (`boards/gemstone-o1/overlay/gemstone-o1-r5f.dtso`, binary built by
-`tools/gen-r5f-overlay.py`) sets MCU_MCSPI0, EPWM0 and EPWM1 to
+`tools/gen-r5f-overlay.py`) sets MCU_MCSPI0, EPWM0, EPWM1 and UART1 to
 `status = "reserved"`; `tools/install-r5f-overlay.sh` installs it and drops
 the vendor overlays that claim the same controllers (backup in
 `/boot/uEnv.txt.pre-r5f`). Linux then no longer muxes the sensor pads, so
@@ -269,7 +269,7 @@ handler read the bytes out of the RX FIFO. Testing on it also disturbs
 Bluetooth until the next boot.
 
 **Fix:** the test uses UART3, which Linux does not use (UART0 = console,
-UART1 = header, UART6 = Bluetooth).
+UART1 = header RC receiver, reserved for the R5F; UART6 = Bluetooth).
 
 ## Open items
 

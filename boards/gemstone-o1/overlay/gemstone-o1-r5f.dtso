@@ -30,3 +30,8 @@
 &{/bus@f0000/pwm@23010000} {
 	status = "reserved";
 };
+
+// UART1: RC receiver on header pins 8 / 10 (Linux /dev/ttyS3).
+&{/bus@f0000/serial@2810000} {
+	status = "reserved";
+};

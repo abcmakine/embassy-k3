@@ -12,6 +12,7 @@ RESERVED = [
     "/bus@f0000/bus@4000000/spi@4b00000",  # MCU_MCSPI0
     "/bus@f0000/pwm@23000000",  # EPWM0
     "/bus@f0000/pwm@23010000",  # EPWM1
+    "/bus@f0000/serial@2810000",  # UART1 (RC receiver, header pins 8 / 10)
 ]
 
 
