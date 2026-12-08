@@ -22,8 +22,8 @@ fn measure(pin: &Input<'_>) -> f32 {
 
 #[aarch32_rt::entry]
 fn main() -> ! {
-    let p = embassy_k3::init(Default::default());
-    let mut pwm0 = match Pwm::new(p.EPWM0, 400) {
+    let mut p = embassy_k3::init(Default::default());
+    let mut pwm0 = match Pwm::new(p.EPWM0.reborrow(), 400) {
         Ok(p) => p,
         Err(e) => panic!("EPWM0: {e:?}"),
     };
@@ -87,8 +87,26 @@ fn main() -> ! {
         pwm1.is_tripped()
     );
 
+    // OneShot125: 125..250 us pulses at 2 kHz (one per 500 us period).
+    drop(pwm0);
+    let mut os = match Pwm::new(p.EPWM0.reborrow(), 2000) {
+        Ok(p) => p,
+        Err(e) => panic!("EPWM0 @2 kHz: {e:?}"),
+    };
+    println!(
+        "oneshot125: tbclk {} Hz, period {} counts",
+        os.tbclk(),
+        os.period_counts()
+    );
+    for us in [125u32, 187, 250] {
+        os.set_pulse_us(Channel::A, us);
+        let t = embassy_k3::gtc::now() + 200 * 10_000;
+        while embassy_k3::gtc::now() < t {}
+        println!("  set {us} us -> measured {:.1} us", measure(&pads[0]) * 500.0);
+    }
+    os.set_duty_counts(Channel::A, 0);
+
     // Leave outputs low.
-    pwm0.set_duty_counts(Channel::A, 0);
     pwm1.set_duty_counts(Channel::A, 0);
     pwm1.set_duty_counts(Channel::B, 0);
     println!("pwm test done");

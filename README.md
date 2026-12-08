@@ -122,7 +122,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `spi_probe` | sensor chip selects at several SPI clocks |
 | `priority` | 1 kHz loop in a high-priority executor next to a CPU hog |
 | `uart_loopback` | UART3 internal loopback at up to 3 Mbaud |
-| `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, measured through GPIO |
+| `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, emergency trip, OneShot125 at 2 kHz; measured through GPIO |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
 | `rpmsg_echo` | two RPMsg endpoints (message and `embedded-io` APIs); Linux side: `tools/rpmsg_test.py [count] [14\|15]` |
 | `i2c_probe` | I2C0: HDC2010 IDs, measurement, NACKs (Linux loses the HDC2010 until reboot) |
