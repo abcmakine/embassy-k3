@@ -34,6 +34,7 @@ run uart_loopback 3
 run pwm_test 4
 run sensors 6
 run control_loop 8
+run watchdog_test 3
 run rpmsg_echo 2 sh -c "python3 $dir/rpmsg_test.py 2000 14 && python3 $dir/rpmsg_test.py 2000 15"
 run hang_test 2
 echo "=================== all done"

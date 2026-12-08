@@ -45,6 +45,7 @@ pub mod tisci;
 pub mod trace;
 pub mod uart;
 pub mod vim;
+pub mod watchdog;
 
 #[cfg(feature = "rt")]
 mod rt;

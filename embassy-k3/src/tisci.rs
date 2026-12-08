@@ -64,6 +64,7 @@ pub mod dev {
     pub const MCU_UART0: u32 = 149;
     pub const MCU_MCAN: [u32; 2] = [188, 189];
     pub const R5FSS0_CORE0: u32 = 262;
+    pub const RTI8: u32 = 264;
 }
 
 /// Device software state.

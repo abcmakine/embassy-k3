@@ -87,6 +87,8 @@ fn main() {
         "EPWM0",
         "EPWM1",
         "EPWM2",
+        // This core's watchdog (RTI8 for the MAIN R5F).
+        "WDT",
     ]
     .iter()
     .map(|s| s.to_string())

@@ -26,7 +26,8 @@ Linux on the A53 cores as the flight computer.
 | EPWM (motor / servo outputs) | `pwm` | tested (pulse width within 10 us, read back through GPIO) |
 | Pin muxing, GPIO | `pinmux`, `gpio` | tested |
 | RPMsg (virtio) to Linux, name service, multi-endpoint router with `embedded-io-async` endpoints | `rpmsg` | tested: echo round trip median 45 us, p99 < 70 us (2000 messages, 2 endpoints) |
-| Watchdog, I2C, MCAN, ECAP, DMA, DShot, MCU R5F core | | todo |
+| Watchdog (RTI8, windowed), fail-safe callback as FIQ | `watchdog` | tested: expiry, hang with IRQs off, restart |
+| I2C, MCAN, ECAP, DMA, DShot, MCU R5F core | | todo |
 
 Board support (`boards/gemstone-o1`):
 
@@ -122,6 +123,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, measured through GPIO |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
 | `rpmsg_echo` | two RPMsg endpoints (message and `embedded-io` APIs); Linux side: `tools/rpmsg_test.py [count] [14\|15]` |
+| `watchdog_test` | watchdog: serviced, unserviced, hang with IRQs off (fail-safe FIQ) |
 | `control_loop` | 1 kHz `PeriodicTimer` at priority 0 reading the IMU from the ISR; jitter, run time, overruns |
 | `hang_test` | app hangs with IRQs off; Linux must still stop the core |
 
