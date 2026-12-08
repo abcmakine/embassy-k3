@@ -46,6 +46,7 @@ pub mod timer;
 pub mod tisci;
 pub mod trace;
 pub mod uart;
+pub mod uid;
 pub mod vim;
 pub mod watchdog;
 

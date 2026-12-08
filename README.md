@@ -28,6 +28,7 @@ Linux on the A53 cores as the flight computer.
 | RPMsg (virtio) to Linux, name service, multi-endpoint router with `embedded-io-async` endpoints | `rpmsg` | tested: echo round trip median 45 us, p99 < 70 us (2000 messages, 2 endpoints) |
 | Watchdog (RTI8, windowed), fail-safe callback as FIQ | `watchdog` | tested: expiry, hang with IRQs off, restart |
 | I2C master, blocking, `embedded-hal` 1.0 `I2c` (merged ops, repeated start) | `i2c` | tested: HDC2010 on I2C0 at 100 / 400 kHz, NACK recovery |
+| Unique device ID (eFuse MAC), JTAG ID; no RNG (the TRNG belongs to the secure world) | `uid` | tested: matches the Linux Ethernet address |
 | Async I2C, MCAN, ECAP, DMA, DShot, MCU R5F core | | todo |
 
 Board support (`boards/gemstone-o1`):
@@ -125,6 +126,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |
 | `rpmsg_echo` | two RPMsg endpoints (message and `embedded-io` APIs); Linux side: `tools/rpmsg_test.py [count] [14\|15]` |
 | `i2c_probe` | I2C0: HDC2010 IDs, measurement, NACKs (Linux loses the HDC2010 until reboot) |
+| `uid` | JTAG ID and unique ID |
 | `watchdog_test` | watchdog: serviced, unserviced, hang with IRQs off (fail-safe FIQ) |
 | `control_loop` | 1 kHz `PeriodicTimer` at priority 0 reading the IMU from the ISR; jitter, run time, overruns |
 | `hang_test` | app hangs with IRQs off; Linux must still stop the core |
