@@ -1,6 +1,6 @@
 //! UART3 (unused by Linux) in internal loopback: async TX (THR interrupt) and async RX
 //! (interrupt + ring buffer). No wiring needed: the pins are not used in
-//! loopback mode.
+//! loopback mode. Ends with one UART switching baud rate in place.
 #![no_std]
 #![no_main]
 
@@ -66,5 +66,33 @@ async fn main_task(_spawner: Spawner) {
             uart.parity_errors()
         );
     }
+
+    // One UART switching speed in place (CRSF baud negotiation, GNSS
+    // auto-baud): the frame format and the receive buffer are kept.
+    let mut config = Config::default();
+    config.loopback = true;
+    let mut uart = Uart::new(p.UART3, config).unwrap();
+    for baud in [420_000u32, 115_200, 3_000_000, 921_600] {
+        uart.flush().await;
+        uart.set_baudrate(baud).unwrap();
+        let msg: [u8; 64] = core::array::from_fn(|i| (i * 13 + baud as usize) as u8);
+        let mut got = [0u8; 64];
+        let t0 = Instant::now();
+        uart.write(&msg).await;
+        let mut n = 0;
+        while n < got.len() {
+            match with_timeout(Duration::from_millis(100), uart.read(&mut got[n..])).await {
+                Ok(k) => n += k,
+                Err(_) => break,
+            }
+        }
+        println!(
+            "set_baudrate {baud}: {n}/64 bytes, match={} in {} us (expect ~{} us)",
+            got[..n] == msg[..n],
+            t0.elapsed().as_micros(),
+            64 * 10 * 1_000_000 / baud as u64
+        );
+    }
+    println!("unreachable rate: {:?}", uart.set_baudrate(1));
     println!("uart test done");
 }

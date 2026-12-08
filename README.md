@@ -22,7 +22,7 @@ Linux on the A53 cores as the flight computer.
 | Thread executor + priority interrupt executors | `executor` | tested: 1 kHz loop late <= 14 us next to a 5 ms CPU hog |
 | TISCI client (device power, clocks) | `tisci` | tested |
 | McSPI master, blocking and async (FIFO + interrupt), `embedded-hal(-async)` 1.0 `SpiDevice` | `spi` | tested up to 12.5 MHz, shared bus |
-| UART: async TX/RX (interrupts), parity / stop bits, `embedded-io` 0.7 | `uart` | tested (internal loopback, 115200 to 3 Mbaud 8N1, 100 kbaud 8E2) |
+| UART: async TX/RX (interrupts), parity / stop bits, baud change in place, `embedded-io` 0.7 | `uart` | tested (internal loopback, 115200 to 3 Mbaud 8N1, 100 kbaud 8E2, `set_baudrate` across four rates) |
 | EPWM (motor / servo outputs), lock-free emergency trip (FIQ-safe) | `pwm` | tested (pulse width within 10 us, trip forces outputs low; read back through GPIO) |
 | Pin muxing, GPIO | `pinmux`, `gpio` | tested |
 | RPMsg (virtio) to Linux, name service, multi-endpoint router with `embedded-io-async` endpoints | `rpmsg` | tested: echo round trip median 45 us, p99 < 70 us (2000 messages, 2 endpoints) |
@@ -124,7 +124,7 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 | `ticker` | executor + timers |
 | `spi_probe` | sensor chip selects at several SPI clocks |
 | `priority` | 1 kHz loop in a high-priority executor next to a CPU hog |
-| `uart_loopback` | UART3 internal loopback at up to 3 Mbaud |
+| `uart_loopback` | UART3 internal loopback at up to 3 Mbaud, then baud changes in place |
 | `pwm_test` | 400 Hz ESC pulses on header pins 29/31/33, emergency trip, OneShot125 at 2 kHz; measured through GPIO |
 | `dshot_test` | DShot300/600 frames on header pins 29/31/33, decoded back through GPIO; busy drop, trip, FIQ load |
 | `sensors` | ICM-20948 at 1 kHz + LPS22DF at 25 Hz |

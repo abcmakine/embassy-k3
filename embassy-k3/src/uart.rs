@@ -283,7 +283,29 @@ fn handle_irq(info: &Info) {
 /// An initialised UART.
 pub struct Uart<'d> {
     info: &'static Info,
+    /// Functional clock in Hz.
+    fclk: u32,
     _p: PhantomData<&'d mut ()>,
+}
+
+/// Oversampling mode (MDR1) and divisor for `baudrate`: 16x or 13x,
+/// whichever is closer, within 3 %.
+fn divisor(fclk: u32, baudrate: u32) -> Result<(u32, u32), Error> {
+    if baudrate == 0 {
+        return Err(Error::BadBaudrate);
+    }
+    [(0u32, 16u32), (3, 13)]
+        .into_iter()
+        .map(|(mode, over)| {
+            let div = ((fclk + over * baudrate / 2) / (over * baudrate)).clamp(1, 0xFFFF);
+            let actual = fclk / (over * div);
+            let err = actual.abs_diff(baudrate) as u64 * 1000 / baudrate as u64;
+            (err, mode, div)
+        })
+        .min()
+        .filter(|(err, _, _)| *err <= 30)
+        .map(|(_, m, d)| (m, d))
+        .ok_or(Error::BadBaudrate)
 }
 
 impl<'d> Uart<'d> {
@@ -305,19 +327,7 @@ impl<'d> Uart<'d> {
             }
         }
 
-        // Pick 16x or 13x oversampling, whichever is closer.
-        let (mode, div) = [(0u32, 16u32), (3, 13)]
-            .into_iter()
-            .map(|(mode, over)| {
-                let div = ((fclk + over * config.baudrate / 2) / (over * config.baudrate)).clamp(1, 0xFFFF);
-                let actual = fclk / (over * div);
-                let err = actual.abs_diff(config.baudrate) as u64 * 1000 / config.baudrate as u64;
-                (err, mode, div)
-            })
-            .min()
-            .filter(|(err, _, _)| *err <= 30)
-            .map(|(_, m, d)| (m, d))
-            .ok_or(Error::BadBaudrate)?;
+        let (mode, div) = divisor(fclk, config.baudrate)?;
 
         wr(base, MDR1, 7); // disable while configuring
         wr(base, LCR, 0xBF); // configuration mode B
@@ -347,7 +357,33 @@ impl<'d> Uart<'d> {
         vim::register(info.irq, vim::Trigger::Level, config.irq_priority, info.on_irq);
         wr(base, IER, IER_RHR | IER_LINE);
 
-        Ok(Self { info, _p: PhantomData })
+        Ok(Self {
+            info,
+            fclk,
+            _p: PhantomData,
+        })
+    }
+
+    /// Change the baud rate, keeping parity, stop bits and the receive
+    /// buffer. Takes effect at once: bytes still in the TX FIFO go out at
+    /// the new rate (call [`Uart::flush`] first to avoid that), and a byte
+    /// being received at that moment is lost. For receivers that negotiate
+    /// their speed (CRSF) or GNSS auto-baud.
+    pub fn set_baudrate(&mut self, baudrate: u32) -> Result<(), Error> {
+        let (mode, div) = divisor(self.fclk, baudrate)?;
+        let base = self.info.base;
+        // The divisor registers share addresses with RHR / IER: keep the
+        // interrupt handler out while they are mapped.
+        critical_section::with(|_| {
+            let lcr = rd(base, LCR);
+            wr(base, MDR1, 7); // disable while configuring
+            wr(base, LCR, 0x80); // configuration mode A (DLAB)
+            wr(base, DLL, div & 0xFF);
+            wr(base, DLH, (div >> 8) & 0x3F);
+            wr(base, LCR, lcr);
+            wr(base, MDR1, mode);
+        });
+        Ok(())
     }
 
     /// Write all bytes, busy-waiting for FIFO space.

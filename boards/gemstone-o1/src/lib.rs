@@ -55,6 +55,33 @@ pub fn configure_sensor_pins() {
 /// reserve it for the R5F before use.
 pub type HeaderI2c = embassy_k3::peripherals::MCU_I2C0;
 
+/// RC receiver UART on the 40-pin header: UART1 (`p.UART1`), the
+/// Raspberry Pi serial pins.
+///
+/// | Signal | Header pin | Pad | Mux |
+/// |---|---|---|---|
+/// | TX (to receiver RX) | 8  | 0x1B0 | 2 |
+/// | RX (from receiver TX) | 10 | 0x1AC | 2 |
+///
+/// Two conflicts to settle before use:
+/// - Linux binds UART1 (`/dev/ttyS3`): reserve it for the R5F in the
+///   device-tree overlay, like the other R5F peripherals.
+/// - Header pin 8 is also motor output 4 ([`motors`], EHRPWM0_B, mux 6).
+///   With the receiver here only outputs 1-3 are free; a receive-only
+///   protocol (SBUS through an external inverter) needs pin 10 alone.
+///
+/// Source: Linux pinmux `main-uart1-default-pins`.
+pub type RcUart = embassy_k3::peripherals::UART1;
+
+/// Mux header pins 8 / 10 to UART1 TX / RX (see [`RcUart`]). Pin 8 then no
+/// longer carries motor output 4.
+pub fn configure_rc_uart_pins() {
+    use embassy_k3::pinmux::{PIN_INPUT_PULLUP, PIN_OUTPUT, set_main};
+    set_main(0x1B0, 2, PIN_OUTPUT); // UART1_TXD
+    // Pull-up: the line idles high, so an unplugged receiver reads as idle.
+    set_main(0x1AC, 2, PIN_INPUT_PULLUP); // UART1_RXD
+}
+
 /// Chip select of the LPS22DF barometer.
 pub const BARO_CS: u8 = 1;
 /// SPI settings of the LPS22DF barometer.
@@ -83,7 +110,7 @@ pub const IMU_SPI_SLOW: DeviceConfig = DeviceConfig {
 /// | 1 | 29 | EHRPWM0_A | 0x1B4 | 2 | GPIO1_15 |
 /// | 2 | 31 | EHRPWM1_A | 0x1BC | 2 | GPIO1_17 |
 /// | 3 | 33 | EHRPWM1_B | 0x1C0 | 2 | GPIO1_18 |
-/// | 4 | 8  | EHRPWM0_B | 0x1B0 | 6 | GPIO1_14 (shared with UART1 TX) |
+/// | 4 | 8  | EHRPWM0_B | 0x1B0 | 6 | GPIO1_14 (shared with UART1 TX, see [`RcUart`]) |
 ///
 /// Source: vendor PWM overlays (`k3-am67a-t3-gem-o1-pwm-epwm*.dtso`).
 pub mod motors {
