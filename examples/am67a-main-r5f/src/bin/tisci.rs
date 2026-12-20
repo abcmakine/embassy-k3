@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! TISCI smoke test: firmware version, device power and clock queries.
 #![no_std]
 #![no_main]

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! SoC constants for the selected core.
 //!
 //! Sources: TI MCU+ SDK for K3 (`mcupsdk-core-k3`, branch `k3_main`):

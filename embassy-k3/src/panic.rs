@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Panic handler that writes the panic message to the trace buffer.
 
 #[panic_handler]

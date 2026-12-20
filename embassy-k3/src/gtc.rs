@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Global Timebase Counter (GTC).
 //!
 //! A 64-bit free-running counter in the WKUP domain shared by every core of the

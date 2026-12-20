@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Embassy executor + embassy-time on the AM67A MAIN R5F.
 #![no_std]
 #![no_main]

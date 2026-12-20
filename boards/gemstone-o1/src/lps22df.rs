@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Minimal ST LPS22DF barometer driver over SPI.
 //!
 //! Register map: LPS22DF datasheet DS13998.

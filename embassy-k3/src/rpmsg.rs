@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! RPMsg over virtio (remote side), compatible with Linux `virtio_rpmsg_bus`.
 //!
 //! Linux owns both vrings and their buffers (in the core's DMA carve-out,

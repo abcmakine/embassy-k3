@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! On-board sensors of the Gemstone O1 read by the MAIN R5F:
 //! ICM-20948 IMU at 1 kHz and LPS22DF barometer at 25 Hz, on MCU_MCSPI0.
 //!

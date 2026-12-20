@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! T3 Gemstone O1 board support for the MAIN R5F.
 //!
 //! On-board sensors on MCU_MCSPI0 (Linux `spi0`, `/dev/spidev0.N`), from the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Text log into the remoteproc trace buffer.
 //!
 //! Linux reads it as a NUL-terminated string:

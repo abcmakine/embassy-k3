@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! TISCI client: power and clock requests to the Device Manager (DM) firmware.
 //!
 //! Messages travel through the DMASS secure proxy. Each host has its own

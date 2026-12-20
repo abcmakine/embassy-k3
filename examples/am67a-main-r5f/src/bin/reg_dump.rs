@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Dump the MCU pad configuration, MCU_GPIO0 and MCU_MCSPI0 registers
 //! (debug aid for the on-board sensor bus).
 #![no_std]

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! UART driver (TI 16C750-compatible UART).
 //!
 //! - TX: blocking, through the 64-byte FIFO (`embedded_io::Write`).

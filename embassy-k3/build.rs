@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Generates the memory layout for the selected core.
 //!
 //! A single description is used for both the linker script (`memory.x`) and the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Pad configuration (pin muxing).
 //!
 //! MAIN pads: `PADCONFIGn` at 0x000F_4000 + offset; MCU pads at 0x0408_4000 +

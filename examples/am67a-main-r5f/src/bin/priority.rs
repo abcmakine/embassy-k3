@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Priority test: a 1 kHz "control loop" in a high-priority interrupt executor
 //! keeps its timing while the thread executor runs a CPU hog that only yields
 //! every ~5 ms.

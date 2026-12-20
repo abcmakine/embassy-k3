@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! GPIO (TI DaVinci-style GPIO module).
 //!
 //! Linux also drives GPIO lines of the same modules. Only the SET/CLR data

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! RPMsg echo: announces "rpmsg_chrdev" at address 14 and echoes every
 //! message back to its sender (prefixed with "echo: ").
 #![no_std]

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! DMTimer - 32-bit dual-mode timer.
 //!
 //! Register offsets: TI MCU+ SDK `source/kernel/nortos/dpl/common/TimerP.c`

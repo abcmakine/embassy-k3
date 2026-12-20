@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! CPU benchmark: integer + float work timed with the GTC.
 //! Used to compare cache configurations.
 #![no_std]
