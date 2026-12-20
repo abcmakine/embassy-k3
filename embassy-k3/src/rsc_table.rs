@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! remoteproc resource table.
 //!
 //! Linux finds it through the `.resource_table` ELF section, processes it,

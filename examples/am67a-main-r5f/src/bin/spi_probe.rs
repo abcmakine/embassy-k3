@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Probe the sensor chip selects of MCU_MCSPI0 at several clock rates,
 //! before and after configuring the ICM-20948.
 #![no_std]

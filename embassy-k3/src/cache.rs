@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! L1 cache maintenance (Cortex-R5: 32 KiB I-cache, 32 KiB D-cache, 32-byte lines).
 //!
 //! The start-up code invalidates and enables both caches after the MPU is

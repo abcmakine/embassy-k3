@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! McSPI master driver (blocking), with `embedded-hal` 1.0 `SpiBus` / `SpiDevice`.
 //!
 //! The controller runs in single-channel master mode. Each chip select is a

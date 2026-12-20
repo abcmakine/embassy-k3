@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! UART6 in internal loopback: async RX via interrupt + ring buffer.
 //! No wiring needed (the UART pins are not used in loopback mode).
 #![no_std]

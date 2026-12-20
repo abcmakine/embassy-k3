@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Embassy HAL for the Cortex-R5F cores of TI K3 SoCs.
 //!
 //! Currently supported: TI AM67A / J722S, MAIN domain R5FSS0 core 0

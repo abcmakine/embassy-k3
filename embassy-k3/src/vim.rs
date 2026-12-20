@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! VIM - Vectored Interrupt Manager of the R5F subsystem.
 //!
 //! Used in non-vectored mode: every IRQ enters the CPU through the IRQ

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Hardware mailbox (OMAP mailbox v2 style) - 32-bit message FIFOs between cores.
 //!
 //! Register offsets: TI MCU+ SDK `source/drivers/ipc_notify/v0/ipc_notify_v0_mailbox.h`.

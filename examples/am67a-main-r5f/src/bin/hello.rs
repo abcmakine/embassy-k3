@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Minimal bring-up: no executor, no interrupts. Prints to the trace buffer.
 #![no_std]
 #![no_main]

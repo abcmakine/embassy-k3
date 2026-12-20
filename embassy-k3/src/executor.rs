@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Executors for the R5F: a thread-mode executor and priority-based interrupt
 //! executors.
 //!

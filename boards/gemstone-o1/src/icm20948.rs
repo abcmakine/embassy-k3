@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Minimal TDK ICM-20948 driver (accelerometer, gyroscope, temperature) over SPI.
 //!
 //! Register map: ICM-20948 datasheet DS-000189. Registers are banked; bank 0

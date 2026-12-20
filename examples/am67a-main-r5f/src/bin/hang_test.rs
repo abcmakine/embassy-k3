@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Safety test: hang forever with IRQs disabled. Linux must still be able to
 //! stop the core, because the mailbox is served from FIQ.
 #![no_std]

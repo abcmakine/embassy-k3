@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! EPWM test on header pins 29 / 31 / 33 (motor outputs 1-3) at 400 Hz.
 //! Without a scope, the duty cycle is measured by sampling the pad level
 //! through GPIO (the pad input buffer stays enabled).

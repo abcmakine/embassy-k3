@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! `embassy-time` driver.
 //!
 //! - Time base: GTC, 200 MHz, 64 bit, always on -> 1 tick = 5 ns, never wraps.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! EPWM (enhanced PWM) driver: two outputs (A, B) per module sharing one period.
 //!
 //! Time base in up-count mode: the output goes high at counter zero and low

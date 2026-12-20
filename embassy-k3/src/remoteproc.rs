@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Linux remoteproc control messages over the hardware mailbox.
 //!
 //! TI's kernel (`ti_k3_r5_remoteproc.c`) stops the core gracefully: it sends

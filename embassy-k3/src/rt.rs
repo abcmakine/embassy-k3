@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Start-up and exception handlers on top of `aarch32-rt`.
 //!
 //! `_start` (reset) runs from ATCM (section `.k3_boot`) with the MPU off. It disables caches and the

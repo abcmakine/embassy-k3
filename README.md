@@ -143,4 +143,4 @@ the same peripherals (e.g. `/dev/spidev0.*` while the sensors run on the R5F).
 
 ## License
 
-MIT OR Apache-2.0
+Apache-2.0: see [`LICENSE`](LICENSE). Every source file carries an `SPDX-License-Identifier: Apache-2.0` line.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Find which step of the `sensors` start-up makes the LPS22DF stop answering:
 //! read its WHO_AM_I after every step.
 #![no_std]

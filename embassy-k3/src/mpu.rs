@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! MPU (PMSAv7) region table applied by the start-up code.
 //!
 //! The R5F comes out of reset with the MPU off, where data accesses are
